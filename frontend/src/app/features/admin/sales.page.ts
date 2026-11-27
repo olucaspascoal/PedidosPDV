@@ -2,7 +2,7 @@ import { CurrencyPipe, DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ApiService, errorMessage } from '../../core/api.service';
-import { METHOD_LABEL, Order, OrderStatus, OrderSummary } from '../../core/models';
+import { METHOD_LABEL, Order, OrderStatus, OrderSummary, canPrint } from '../../core/models';
 import { localDate } from '../../core/storage';
 import { ToastService } from '../../core/toast';
 import { Icon } from '../../shared/icon';
@@ -114,7 +114,7 @@ import { DateRange, RangeFilter } from './range-filter';
               </div>
             </div>
           } @else {
-            @if (o.items.length) {
+            @if (o.items.length && printable()) {
               <a class="btn outline block cancel" [routerLink]="['/imprimir/venda', o.id]" [queryParams]="{ auto: 1 }">
                 <app-icon name="receipt" [size]="16" />{{ o.status === 'Aberta' ? 'Imprimir conferência' : 'Imprimir comprovante' }}
               </a>
@@ -170,7 +170,12 @@ export class SalesPage implements OnInit {
   ];
   protected paidTotal = computed(() => this.list().filter(o => o.status === 'Paga').reduce((s, o) => s + o.total, 0));
 
-  ngOnInit() { this.load(); }
+  protected printable = signal(false);
+
+  ngOnInit() {
+    this.load();
+    this.api.posSettings().then(s => this.printable.set(canPrint(s))).catch(() => {});
+  }
 
   async load() {
     this.loading.set(true);

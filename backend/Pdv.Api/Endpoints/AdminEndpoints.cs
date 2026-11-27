@@ -73,19 +73,24 @@ public static class AdminEndpoints
 
         // ---------- Maquininha Point ----------
         app.MapGet("/api/settings/pos", async (SettingsService settings, IPointGateway point, CancellationToken ct) =>
-            new PosSettingsDto(await settings.PointTerminalAsync(ct) is not null, point.IsSimulated,
-                (await settings.ReceiptAsync(ct)).AutoPrintTerminal))
-            .RequireAuthorization();
+        {
+            var receipt = await settings.ReceiptAsync(ct);
+            return new PosSettingsDto(await settings.PointTerminalAsync(ct) is not null, point.IsSimulated,
+                receipt.AutoPrintTerminal, receipt.PrintEnabled, receipt.TerminalPrintEnabled);
+        }).RequireAuthorization();
 
         // Imprime o comprovante (ou a conferência da comanda) na impressora da Point.
         app.MapPost("/api/orders/{id:int}/print-terminal", async (int id, OrderService orders, SettingsService settings,
             IPointPrinter printer, CancellationToken ct) =>
         {
+            var receipt = await settings.ReceiptAsync(ct);
+            if (!receipt.TerminalPrintEnabled)
+                throw new DomainException("A impressão na maquininha está desligada em Gestão → Configurações → Comprovante.", 409);
             var terminal = await settings.PointTerminalAsync(ct)
                 ?? throw new DomainException("Nenhuma maquininha configurada. Escolha uma em Gestão → Configurações.", 409);
             var order = await orders.LoadAsync(id, ct) ?? throw new DomainException("Venda não encontrada.", 404);
             if (order.Items.Count == 0) throw new DomainException("A venda não tem itens.");
-            var content = TerminalReceipt.Build(order, await settings.ReceiptAsync(ct), Clock.ToLocal(DateTime.UtcNow), Clock.ToLocal);
+            var content = TerminalReceipt.Build(order, receipt, Clock.ToLocal(DateTime.UtcNow), Clock.ToLocal);
             try
             {
                 var result = await printer.PrintAsync(terminal, content, $"pdv-print-{order.Id}-{DateTime.UtcNow:HHmmss}", ct);

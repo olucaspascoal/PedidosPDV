@@ -102,10 +102,13 @@ public record SelectTerminalRequest(string? TerminalId);
 /// <summary>O que o PDV precisa saber para mostrar a opção de cobrar na maquininha.</summary>
 /// <summary>Cabeçalho e rodapé do comprovante não fiscal. PaperWidth: 58 ou 80 (mm).</summary>
 /// <param name="AutoPrintTerminal">Imprimir o comprovante na maquininha assim que o pagamento for aprovado.</param>
+/// <param name="PrintEnabled">Mostra os botões de imprimir na impressora/PDF.</param>
+/// <param name="TerminalPrintEnabled">Mostra o botão de imprimir na maquininha (depende de o Mercado Pago liberar a Point).</param>
 public record ReceiptSettingsDto(string StoreName, string? Document, string? Address, string? Phone, string? Footer, int PaperWidth,
-    bool AutoPrintTerminal = false);
+    bool AutoPrintTerminal = false, bool PrintEnabled = true, bool TerminalPrintEnabled = false);
 
-public record PosSettingsDto(bool TerminalConfigured, bool Simulated, bool AutoPrintTerminal = false);
+public record PosSettingsDto(bool TerminalConfigured, bool Simulated, bool AutoPrintTerminal = false,
+    bool PrintEnabled = true, bool TerminalPrintEnabled = false);
 public record PrintResultDto(string Id, string Status, bool Simulated);
 
 public record PaymentSettingsDto(string PixMode, bool NotificationUrlConfigured, bool WebhookSecretConfigured, int PixExpirationMinutes);

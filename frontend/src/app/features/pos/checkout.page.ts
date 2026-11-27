@@ -202,7 +202,7 @@ type Step = 'choose' | 'pix' | 'terminal' | 'done';
               </div>
             </section>
             <div class="footer">
-              @if (pos()?.terminalConfigured) {
+              @if (pos()?.terminalConfigured && pos()?.terminalPrintEnabled && pos()?.printEnabled) {
                 <div class="print-row">
                   <button class="btn outline" (click)="printOnTerminal(o.id)" [disabled]="printing()">
                     <app-icon name="card" [size]="18" />{{ printing() ? 'Enviando…' : 'Na maquininha' }}
@@ -211,7 +211,11 @@ type Step = 'choose' | 'pix' | 'terminal' | 'done';
                     <app-icon name="receipt" [size]="18" />Na impressora
                   </a>
                 </div>
-              } @else {
+              } @else if (pos()?.terminalConfigured && pos()?.terminalPrintEnabled) {
+                <button class="btn outline block" (click)="printOnTerminal(o.id)" [disabled]="printing()">
+                  <app-icon name="card" [size]="18" />{{ printing() ? 'Enviando…' : 'Imprimir na maquininha' }}
+                </button>
+              } @else if (pos()?.printEnabled) {
                 <a class="btn outline block" [routerLink]="['/imprimir/venda', o.id]" [queryParams]="{ auto: 1 }">
                   <app-icon name="receipt" [size]="18" />Imprimir comprovante
                 </a>
@@ -436,7 +440,7 @@ export class CheckoutPage {
     if (orderStatus === 'Paga' || o.status === 'Paga') {
       this.step.set('done');
       // Impressão automática na maquininha (Configurações → Comprovante), uma vez por venda.
-      if (this.pos()?.autoPrintTerminal && this.pos()?.terminalConfigured && !this.autoPrinted) {
+      if (this.pos()?.autoPrintTerminal && this.pos()?.terminalPrintEnabled && this.pos()?.terminalConfigured && !this.autoPrinted) {
         this.autoPrinted = true;
         this.printOnTerminal(o.id, true);
       }

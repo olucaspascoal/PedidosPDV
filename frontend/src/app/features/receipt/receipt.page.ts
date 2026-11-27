@@ -17,12 +17,14 @@ import { Icon } from '../../shared/icon';
       <div class="toolbar no-print">
         <button class="btn ghost" (click)="back()"><app-icon name="back" [size]="18" />Voltar</button>
         <div class="actions">
-          @if (pos()?.terminalConfigured) {
+          @if (pos()?.terminalConfigured && pos()?.terminalPrintEnabled) {
             <button class="btn outline" (click)="printOnTerminal()" [disabled]="!order() || sending()">
               <app-icon name="card" [size]="18" />{{ sending() ? 'Enviando…' : 'Na maquininha' }}
             </button>
           }
-          <button class="btn primary" (click)="print()" [disabled]="!order()"><app-icon name="receipt" [size]="18" />Imprimir</button>
+          @if (pos()?.printEnabled) {
+            <button class="btn primary" (click)="print()" [disabled]="!order()"><app-icon name="receipt" [size]="18" />Imprimir</button>
+          }
         </div>
       </div>
 
@@ -148,7 +150,6 @@ export class ReceiptPage {
 
   constructor() {
     effect(() => { this.load(Number(this.id())); });
-    this.api.posSettings().then(s => this.pos.set(s)).catch(() => {});
     // Tamanho da bobina e esconder o resto da tela só na impressão (@page precisa ser global).
     effect(() => {
       const width = this.cfg()?.paperWidth ?? 80;
@@ -166,10 +167,14 @@ export class ReceiptPage {
 
   async load(id: number) {
     try {
-      const [order, cfg] = await Promise.all([this.api.order(id), this.api.receiptSettings()]);
+      const [order, cfg, pos] = await Promise.all([
+        this.api.order(id), this.api.receiptSettings(), this.api.posSettings().catch(() => null),
+      ]);
       this.order.set(order);
       this.cfg.set(cfg);
-      if (this.auto() === '1') setTimeout(() => this.print(), 400);
+      this.pos.set(pos);
+      // Só abre a janela de impressão sozinha se a impressora/PDF estiver ligada em Configurações.
+      if (this.auto() === '1' && pos?.printEnabled) setTimeout(() => this.print(), 400);
     } catch (e) {
       this.error.set(errorMessage(e));
     }

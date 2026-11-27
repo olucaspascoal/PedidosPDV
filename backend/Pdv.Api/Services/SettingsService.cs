@@ -42,7 +42,9 @@ public class SettingsService(AppDbContext db)
             V("name") ?? "Brinde PDV", V("document"), V("address"), V("phone"),
             V("footer") ?? "Obrigado pela preferência!",
             V("paper") == "58" ? 58 : 80,
-            V("autoterminal") == "1");
+            V("autoterminal") == "1" && V("terminal") == "1",
+            PrintEnabled: V("printing") != "off",
+            TerminalPrintEnabled: V("terminal") == "1");
     }
 
     public async Task SaveReceiptAsync(ReceiptSettingsDto r, CancellationToken ct = default)
@@ -54,7 +56,9 @@ public class SettingsService(AppDbContext db)
         await SetAsync(ReceiptPrefix + "phone", Clip(r.Phone, 40), ct);
         await SetAsync(ReceiptPrefix + "footer", Clip(r.Footer, 200), ct);
         await SetAsync(ReceiptPrefix + "paper", r.PaperWidth == 58 ? "58" : "80", ct);
-        await SetAsync(ReceiptPrefix + "autoterminal", r.AutoPrintTerminal ? "1" : null, ct);
+        await SetAsync(ReceiptPrefix + "autoterminal", r.AutoPrintTerminal && r.TerminalPrintEnabled ? "1" : null, ct);
+        await SetAsync(ReceiptPrefix + "printing", r.PrintEnabled ? null : "off", ct);
+        await SetAsync(ReceiptPrefix + "terminal", r.TerminalPrintEnabled ? "1" : null, ct);
     }
 
     public async Task<string> PointApiAsync(CancellationToken ct = default) =>

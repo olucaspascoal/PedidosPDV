@@ -134,8 +134,17 @@ MercadoPago__WebhookSecret=assinatura-secreta-do-webhook</pre>
               <button type="button" role="radio" [attr.aria-checked]="rc.paperWidth === 58" [class.on]="rc.paperWidth === 58" (click)="rc.paperWidth = 58">58 mm</button>
             </div>
           </div>
-          <label class="switch full"><input type="checkbox" name="autoPrintTerminal" [(ngModel)]="rc.autoPrintTerminal" />
-            Imprimir na maquininha automaticamente quando o pagamento for aprovado</label>
+          <div class="full toggles-col">
+            <label class="switch"><input type="checkbox" name="printEnabled" [(ngModel)]="rc.printEnabled" />
+              Mostrar a opção de imprimir comprovante (impressora ou PDF)</label>
+            <label class="switch"><input type="checkbox" name="terminalPrintEnabled" [(ngModel)]="rc.terminalPrintEnabled"
+              (ngModelChange)="!$event && (rc.autoPrintTerminal = false)" />
+              Imprimir na maquininha (Point Smart)</label>
+            @if (rc.terminalPrintEnabled) {
+              <label class="switch sub"><input type="checkbox" name="autoPrintTerminal" [(ngModel)]="rc.autoPrintTerminal" />
+                Imprimir na maquininha automaticamente quando o pagamento for aprovado</label>
+            }
+          </div>
           <p class="muted small full">Para imprimir na Point Smart, o Mercado Pago precisa liberar a impressão personalizada no aparelho: peça ao suporte do Mercado Pago. Na maquininha o texto sai sem acentos, em 32 colunas.</p>
           <p class="muted small full">O comprovante sai pela janela de impressão do aparelho: escolha a impressora térmica (USB, Bluetooth ou rede) ou "Salvar como PDF". Não é documento fiscal.</p>
           <div class="full receipt-actions">
@@ -158,6 +167,8 @@ MercadoPago__WebhookSecret=assinatura-secreta-do-webhook</pre>
     .receipt { background: var(--brand-50) !important; color: var(--brand) !important; }
     .receipt-form { margin-top: 18px; }
     .receipt-actions { display: flex; justify-content: flex-end; }
+    .toggles-col { display: grid; gap: 12px; }
+    .switch.sub { padding-left: 52px; color: var(--ink-2); }
     @media (max-width: 640px) { .receipt-form { grid-template-columns: 1fr; } }
     .note { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: var(--warn-50); color: var(--warn); font-size: 13px; }
     .api-choice { display: grid; gap: 8px; margin-top: 16px; }

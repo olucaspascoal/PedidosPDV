@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { AuthService } from '../../core/auth';
 import { CartService } from '../../core/cart.service';
-import { METHOD_LABEL, Order } from '../../core/models';
+import { METHOD_LABEL, Order, canPrint } from '../../core/models';
 import { parseMoney } from '../../core/storage';
 import { ToastService } from '../../core/toast';
 import { Icon } from '../../shared/icon';
@@ -80,16 +80,18 @@ import { Stepper } from '../../shared/ui';
             <button class="btn outline lg" (click)="addItems(o)"><app-icon name="plus" />Adicionar itens</button>
             <a class="btn primary lg" [routerLink]="['/pdv/pagar', o.id]" [class.disabled]="!o.items.length">Cobrar {{ o.remaining | currency }}</a>
           </div>
-          @if (o.items.length) {
+          @if (o.items.length && printable()) {
             <a class="btn ghost block print" [routerLink]="['/imprimir/venda', o.id]" [queryParams]="{ auto: 1 }">
               <app-icon name="receipt" [size]="16" />Imprimir conferência da conta
             </a>
           }
           <button class="btn ghost block cancel" (click)="cancel(o)" [disabled]="busy()"><app-icon name="trash" [size]="16" />Cancelar comanda</button>
         } @else {
-          <a class="btn outline lg block print" [routerLink]="['/imprimir/venda', o.id]" [queryParams]="{ auto: 1 }">
-            <app-icon name="receipt" [size]="18" />Imprimir comprovante
-          </a>
+          @if (printable()) {
+            <a class="btn outline lg block print" [routerLink]="['/imprimir/venda', o.id]" [queryParams]="{ auto: 1 }">
+              <app-icon name="receipt" [size]="18" />Imprimir comprovante
+            </a>
+          }
           <a class="btn dark lg block" routerLink="/pdv">Nova venda</a>
         }
       }
@@ -169,7 +171,11 @@ export class OrderPage {
   protected discountOpen = signal(false);
   protected methodLabel = METHOD_LABEL;
 
+  /** Esconde os botões de imprimir quando a impressão está desligada em Configurações. */
+  protected printable = signal(false);
+
   constructor() {
+    this.api.posSettings().then(s => this.printable.set(canPrint(s))).catch(() => {});
     effect(() => { this.load(Number(this.id())); });
   }
 
