@@ -18,6 +18,10 @@ public class MercadoPagoOptions
     /// <summary>E-mail do pagador exigido pela API quando o cliente não informa um.</summary>
     public string DefaultPayerEmail { get; set; } = "cliente@exemplo.com.br";
     public int PixExpirationMinutes { get; set; } = 15;
+    /// <summary>Maquininha Point: "no_ticket" (não imprime) ou "seller_ticket" (imprime a via do estabelecimento).</summary>
+    public string PointPrintOnTerminal { get; set; } = "no_ticket";
+    /// <summary>Validade da cobrança na maquininha, em minutos. 0 = padrão do Mercado Pago (15 minutos).</summary>
+    public int PointExpirationMinutes { get; set; } = 0;
 }
 
 public record PixRequest(decimal Amount, string Description, string ExternalReference, string IdempotencyKey,
@@ -25,7 +29,56 @@ public record PixRequest(decimal Amount, string Description, string ExternalRefe
 
 public record PixCharge(string ExternalId, string Status, string QrCode, string? QrCodeBase64, string? TicketUrl, DateTime? ExpiresAt);
 
-public class PixGatewayException(string message) : Exception(message);
+/// <summary>Erro devolvido pela API do Mercado Pago. Code traz o código do erro quando existe (ex.: already_queued_order_for_terminal).</summary>
+public class MercadoPagoException(string message, string? code = null, int statusCode = 0) : Exception(message)
+{
+    public string? Code { get; } = code;
+    public int StatusCode { get; } = statusCode;
+}
+
+/// <summary>Chamadas HTTP à API do Mercado Pago com o access token e tratamento de erro em comum.</summary>
+public abstract class MercadoPagoApi(HttpClient http, MercadoPagoOptions options, ILogger log)
+{
+    protected MercadoPagoOptions Options => options;
+
+    protected HttpRequestMessage Request(HttpMethod method, string path, object? body = null)
+    {
+        var msg = new HttpRequestMessage(method, path);
+        msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.AccessToken);
+        if (body is not null) msg.Content = JsonContent.Create(body);
+        return msg;
+    }
+
+    protected async Task<JsonDocument> SendAsync(HttpRequestMessage msg, CancellationToken ct)
+    {
+        using var res = await http.SendAsync(msg, ct);
+        var json = await res.Content.ReadAsStringAsync(ct);
+        if (res.IsSuccessStatusCode) return JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json);
+
+        log.LogError("Mercado Pago respondeu {Status} em {Method} {Path}: {Body}", (int)res.StatusCode, msg.Method, msg.RequestUri, json);
+        string? code = null, detail = null;
+        try
+        {
+            using var err = JsonDocument.Parse(json);
+            var root = err.RootElement;
+            // /v1/payments: { message, error } | /v1/orders: { errors: [ { code, message } ] }
+            if (root.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array && errors.GetArrayLength() > 0)
+            {
+                var first = errors[0];
+                code = first.TryGetProperty("code", out var c) ? c.GetString() : null;
+                detail = first.TryGetProperty("message", out var m) ? m.GetString() : null;
+            }
+            else
+            {
+                detail = root.TryGetProperty("message", out var m) ? m.GetString() : null;
+                code = root.TryGetProperty("error", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+            }
+        }
+        catch (JsonException) { }
+        var message = $"Mercado Pago respondeu {(int)res.StatusCode}" + (detail is { Length: > 0 } ? $": {detail}" : "");
+        throw new MercadoPagoException(message, code, (int)res.StatusCode);
+    }
+}
 
 public interface IPixGateway
 {
@@ -52,7 +105,8 @@ public static class PixStatus
 }
 
 /// <summary>Integração real com a API de pagamentos do Mercado Pago (Pix via /v1/payments).</summary>
-public class MercadoPagoPixGateway(HttpClient http, MercadoPagoOptions options, ILogger<MercadoPagoPixGateway> log) : IPixGateway
+public class MercadoPagoPixGateway(HttpClient http, MercadoPagoOptions options, ILogger<MercadoPagoPixGateway> log)
+    : MercadoPagoApi(http, options, log), IPixGateway
 {
     public bool IsSimulated => false;
 
@@ -67,7 +121,7 @@ public class MercadoPagoPixGateway(HttpClient http, MercadoPagoOptions options, 
             ["date_of_expiration"] = r.ExpiresAt.ToOffset(TimeSpan.FromHours(-3)).ToString("yyyy-MM-dd'T'HH:mm:ss.fffzzz", CultureInfo.InvariantCulture),
             ["payer"] = new { email = r.PayerEmail },
         };
-        if (!string.IsNullOrWhiteSpace(options.NotificationUrl)) body["notification_url"] = options.NotificationUrl;
+        if (!string.IsNullOrWhiteSpace(Options.NotificationUrl)) body["notification_url"] = Options.NotificationUrl;
 
         using var msg = Request(HttpMethod.Post, "v1/payments", body);
         msg.Headers.Add("X-Idempotency-Key", r.IdempotencyKey);
@@ -106,31 +160,6 @@ public class MercadoPagoPixGateway(HttpClient http, MercadoPagoOptions options, 
         msg.Headers.Add("X-Idempotency-Key", idempotencyKey);
         using var _ = await SendAsync(msg, ct);
     }
-
-    private HttpRequestMessage Request(HttpMethod method, string path, object? body = null)
-    {
-        var msg = new HttpRequestMessage(method, path);
-        msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.AccessToken);
-        if (body is not null) msg.Content = JsonContent.Create(body);
-        return msg;
-    }
-
-    private async Task<JsonDocument> SendAsync(HttpRequestMessage msg, CancellationToken ct)
-    {
-        using var res = await http.SendAsync(msg, ct);
-        var json = await res.Content.ReadAsStringAsync(ct);
-        if (res.IsSuccessStatusCode) return JsonDocument.Parse(json);
-
-        log.LogError("Mercado Pago respondeu {Status} em {Method} {Path}: {Body}", (int)res.StatusCode, msg.Method, msg.RequestUri, json);
-        var message = $"Mercado Pago respondeu {(int)res.StatusCode}";
-        try
-        {
-            using var err = JsonDocument.Parse(json);
-            if (err.RootElement.TryGetProperty("message", out var m)) message += $": {m.GetString()}";
-        }
-        catch (JsonException) { }
-        throw new PixGatewayException(message);
-    }
 }
 
 /// <summary>
@@ -163,7 +192,7 @@ public class SimulatedPixGateway : IPixGateway
     public Task RefundAsync(string externalId, string idempotencyKey, CancellationToken ct)
     {
         if (_status.GetValueOrDefault(externalId) != "approved")
-            throw new PixGatewayException("Só é possível estornar um Pix aprovado.");
+            throw new MercadoPagoException("Só é possível estornar um Pix aprovado.");
         _status[externalId] = "refunded";
         return Task.CompletedTask;
     }

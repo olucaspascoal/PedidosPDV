@@ -77,7 +77,7 @@ import { DateRange, RangeFilter } from './range-filter';
           @for (p of o.payments; track p.id) {
             <div class="line">
               <span>{{ methodLabel[p.method] }} <span class="badge" [class]="'badge ' + p.status">{{ p.status }}</span>
-                <br /><small class="muted">{{ p.createdAt | date: 'dd/MM HH:mm' }}@if (p.change) { · troco {{ p.change | currency }} }</small></span>
+                <br /><small class="muted">{{ p.createdAt | date: 'dd/MM HH:mm' }}@if (p.change) { · troco {{ p.change | currency }} }@if (p.viaTerminal) { · maquininha@if (p.cardLastDigits) { · {{ p.cardBrand }} •••• {{ p.cardLastDigits }} } }</small></span>
               <span class="num">{{ p.amount | currency }}</span>
             </div>
             @if (p.refundedAt) {
@@ -92,10 +92,13 @@ import { DateRange, RangeFilter } from './range-filter';
                 @for (p of approved(o); track p.id) {
                   <li>
                     <b>{{ methodLabel[p.method] }} {{ p.amount | currency }}</b>:
-                    @switch (p.method) {
-                      @case ('Pix') { devolvido ao cliente pelo Mercado Pago{{ p.simulated ? ' (simulado)' : '' }}. }
-                      @case ('Dinheiro') { devolva o dinheiro no caixa. }
-                      @default { faça o estorno na maquininha. }
+                    @if (p.viaTerminal) { devolvido no cartão do cliente pelo Mercado Pago{{ p.simulated ? ' (simulado)' : '' }}. }
+                    @else {
+                      @switch (p.method) {
+                        @case ('Pix') { devolvido ao cliente pelo Mercado Pago{{ p.simulated ? ' (simulado)' : '' }}. }
+                        @case ('Dinheiro') { devolva o dinheiro no caixa. }
+                        @default { faça o estorno na maquininha. }
+                      }
                     }
                   </li>
                 }

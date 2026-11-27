@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
   Category, Dashboard, LoginResponse, LoginUser, Order, OrderItemInput, OrderStatus, OrderSummary,
-  PaymentMethod, PaymentResult, PaymentSettings, Product, Promotion, PromotionType, User, UserRole,
+  PaymentMethod, PaymentResult, PaymentSettings, PosSettings, Terminals, Product, Promotion, PromotionType, User, UserRole,
 } from './models';
 
 declare global { interface Window { PDV_CONFIG?: { apiUrl?: string } } }
@@ -71,12 +71,19 @@ export class ApiService {
   refundOrder(id: number, reason: string | null) { return this.post<Order>(`/orders/${id}/refund`, { reason }); }
 
   // Pagamentos
-  pay(orderId: number, body: { method: PaymentMethod; amount?: number; cashReceived?: number }) {
+  pay(orderId: number, body: { method: PaymentMethod; amount?: number; cashReceived?: number; useTerminal?: boolean }) {
     return this.post<PaymentResult>(`/orders/${orderId}/payments`, body);
   }
   payment(id: number) { return this.get<PaymentResult>(`/payments/${id}`); }
   cancelPayment(id: number) { return this.post<PaymentResult>(`/payments/${id}/cancel`); }
   simulateApproval(id: number) { return this.post<PaymentResult>(`/payments/${id}/simulate-approval`); }
+  simulateDecline(id: number) { return this.post<PaymentResult>(`/payments/${id}/simulate-decline`); }
+  posSettings() { return this.get<PosSettings>('/settings/pos'); }
+
+  // Maquininha Point
+  terminals() { return this.get<Terminals>('/terminals'); }
+  selectTerminal(terminalId: string | null) { return this.put<void>('/terminals/selected', { terminalId }); }
+  setPdvMode(terminalId: string) { return this.post<void>(`/terminals/${encodeURIComponent(terminalId)}/pdv-mode`); }
 
   // Gestão
   dashboard(from: string, to: string) { return this.get<Dashboard>('/dashboard', { from, to }); }

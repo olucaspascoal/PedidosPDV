@@ -86,16 +86,24 @@ builder.Services.AddRateLimiter(o =>
 var mp = builder.Configuration.GetSection("MercadoPago").Get<MercadoPagoOptions>() ?? new MercadoPagoOptions();
 builder.Services.AddSingleton(mp);
 if (string.IsNullOrWhiteSpace(mp.AccessToken))
+{
     builder.Services.AddSingleton<IPixGateway, SimulatedPixGateway>();
+    builder.Services.AddSingleton<IPointGateway, SimulatedPointGateway>();
+}
 else
-    builder.Services.AddHttpClient<IPixGateway, MercadoPagoPixGateway>(c =>
+{
+    static void MercadoPagoClient(HttpClient c)
     {
         c.BaseAddress = new Uri("https://api.mercadopago.com/");
         c.Timeout = TimeSpan.FromSeconds(20);
-    });
+    }
+    builder.Services.AddHttpClient<IPixGateway, MercadoPagoPixGateway>(MercadoPagoClient);
+    builder.Services.AddHttpClient<IPointGateway, MercadoPagoPointGateway>(MercadoPagoClient);
+}
 
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<PaymentService>();
+builder.Services.AddScoped<SettingsService>();
 
 var app = builder.Build();
 

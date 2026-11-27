@@ -76,7 +76,9 @@ public static class OrderEndpoints
         {
             var order = await svc.GetOpenAsync(id, ct);
             if (order.Paid > 0) throw new DomainException("Esta venda já tem pagamentos aprovados e não pode ser cancelada.", 409);
-            await payments.CancelPendingPixAsync(order, ct);
+            if (!await payments.CancelPendingAsync(order, ct))
+                throw new DomainException("A maquininha ainda está com a cobrança desta venda. Cancele na maquininha e tente de novo.", 409);
+            if (order.Paid > 0) throw new DomainException("A cobrança acabou de ser paga; a venda não pode ser cancelada.", 409);
             order.Status = OrderStatus.Cancelada;
             order.ClosedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
@@ -112,16 +114,26 @@ public static class OrderEndpoints
             return new PaymentStatusDto(PaymentDto.From(payment, payments.Simulated), payment.Order!.Status, payment.Order.Remaining);
         });
 
-        // Só existe no modo simulado (sem access token): aprova o Pix como se o cliente tivesse pago.
-        pay.MapPost("/{id:int}/simulate-approval", async (int id, AppDbContext db, IPixGateway pix, PaymentService payments, CancellationToken ct) =>
+        // Só existem no modo simulado (sem access token): aprova ou recusa como se o cliente tivesse pago.
+        pay.MapPost("/{id:int}/simulate-approval", (int id, AppDbContext db, IPixGateway pix, IPointGateway point, PaymentService payments, CancellationToken ct) =>
+            Simulate(id, approve: true, db, pix, point, payments, ct));
+        pay.MapPost("/{id:int}/simulate-decline", (int id, AppDbContext db, IPixGateway pix, IPointGateway point, PaymentService payments, CancellationToken ct) =>
+            Simulate(id, approve: false, db, pix, point, payments, ct));
+    }
+
+    private static async Task<IResult> Simulate(int id, bool approve, AppDbContext db, IPixGateway pix, IPointGateway point,
+        PaymentService payments, CancellationToken ct)
+    {
+        var target = await db.Payments.Where(p => p.Id == id).Select(p => new { p.ExternalId, p.TerminalId }).FirstOrDefaultAsync(ct);
+        if (target?.ExternalId is not { } externalId) return Results.NotFound();
+        if (target.TerminalId is not null && point is SimulatedPointGateway terminal)
         {
-            if (pix is not SimulatedPixGateway simulator) return Results.NotFound();
-            var externalId = await db.Payments.Where(p => p.Id == id).Select(p => p.ExternalId).FirstOrDefaultAsync(ct);
-            if (externalId is null) return Results.NotFound();
-            simulator.Approve(externalId);
-            var payment = await payments.SyncAsync(id, ct);
-            return Results.Ok(new PaymentStatusDto(PaymentDto.From(payment, true), payment.Order!.Status, payment.Order.Remaining));
-        });
+            if (approve) terminal.Approve(externalId); else terminal.Decline(externalId);
+        }
+        else if (target.TerminalId is null && pix is SimulatedPixGateway simulator && approve) simulator.Approve(externalId);
+        else return Results.NotFound();
+        var payment = await payments.SyncAsync(id, ct);
+        return Results.Ok(new PaymentStatusDto(PaymentDto.From(payment, true), payment.Order!.Status, payment.Order.Remaining));
     }
 
     private static async Task<OrderDto> Reload(int id, OrderService svc, IPixGateway pix, CancellationToken ct) =>

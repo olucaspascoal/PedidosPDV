@@ -104,6 +104,26 @@ public class Payment
     public DateTime? RefundedAt { get; set; }
     public int? RefundedByUserId { get; set; }
     public string? RefundReason { get; set; }
+
+    // ---------- Maquininha Point (cobrança integrada; ExternalId = id da order "ORD...") ----------
+    /// <summary>Terminal que recebeu a cobrança. Preenchido só quando o cartão foi cobrado pela maquininha integrada.</summary>
+    public string? TerminalId { get; set; }
+    /// <summary>Status bruto no Mercado Pago (Pix: pending/approved...; Point: created/at_terminal/processed...).</summary>
+    public string? ExternalStatus { get; set; }
+    /// <summary>Motivo detalhado (ex.: rejected_by_issuer, canceled_on_terminal).</summary>
+    public string? StatusDetail { get; set; }
+    public string? CardBrand { get; set; }
+    public string? CardLastDigits { get; set; }
+    public int? Installments { get; set; }
+
+    public bool ViaTerminal => TerminalId is not null;
+}
+
+/// <summary>Configurações do sistema guardadas no banco (ex.: qual maquininha usar).</summary>
+public class AppSetting
+{
+    public string Key { get; set; } = "";
+    public string Value { get; set; } = "";
 }
 
 /// <summary>Promoção de um produto. Só uma promoção (a de maior desconto) vale por produto em cada venda.</summary>

@@ -36,11 +36,13 @@ public record OrderItemDto(int Id, int ProductId, string ProductName, decimal Un
 
 public record PaymentDto(int Id, int OrderId, PaymentMethod Method, PaymentStatus Status, decimal Amount,
     decimal? CashReceived, decimal? Change, string? QrCode, string? QrCodeBase64, string? TicketUrl,
-    DateTime? ExpiresAt, DateTime CreatedAt, DateTime? PaidAt, bool Simulated, DateTime? RefundedAt, string? RefundReason)
+    DateTime? ExpiresAt, DateTime CreatedAt, DateTime? PaidAt, bool Simulated, DateTime? RefundedAt, string? RefundReason,
+    bool ViaTerminal, string? ExternalStatus, string? StatusDetail, string? CardBrand, string? CardLastDigits, int? Installments)
 {
     public static PaymentDto From(Payment p, bool simulated) => new(p.Id, p.OrderId, p.Method, p.Status, p.Amount,
         p.CashReceived, p.Change, p.QrCode, p.QrCodeBase64, p.TicketUrl, p.ExpiresAt, p.CreatedAt, p.PaidAt,
-        simulated && p.Method == PaymentMethod.Pix, p.RefundedAt, p.RefundReason);
+        simulated && (p.Method == PaymentMethod.Pix || p.ViaTerminal), p.RefundedAt, p.RefundReason,
+        p.ViaTerminal, p.ExternalStatus, p.StatusDetail, p.CardBrand, p.CardLastDigits, p.Installments);
 }
 
 public record OrderPromotionDto(string Description, decimal Amount);
@@ -72,7 +74,8 @@ public record SavePromotionRequest(string? Name, PromotionType Type, int Product
     DateOnly? StartsOn, DateOnly? EndsOn, bool Active);
 
 // ---------- Pagamentos ----------
-public record CreatePaymentRequest(PaymentMethod Method, decimal? Amount, decimal? CashReceived, string? PayerEmail);
+/// <param name="UseTerminal">Crédito/débito: true envia o valor para a maquininha Point integrada.</param>
+public record CreatePaymentRequest(PaymentMethod Method, decimal? Amount, decimal? CashReceived, string? PayerEmail, bool UseTerminal = false);
 public record PaymentStatusDto(PaymentDto Payment, OrderStatus OrderStatus, decimal OrderRemaining);
 
 // ---------- Dashboard ----------
@@ -86,5 +89,11 @@ public record MethodTotal(PaymentMethod Method, decimal Amount, int Count);
 public record SeriesPoint(string Label, decimal Amount, int Count);
 public record TopProduct(int ProductId, string Name, int Quantity, decimal Revenue);
 public record LowStockProduct(int Id, string Name, int Stock);
+
+public record TerminalDto(string Id, string Name, string OperatingMode, bool Selected);
+public record TerminalsDto(bool Simulated, string? SelectedId, List<TerminalDto> Terminals);
+public record SelectTerminalRequest(string? TerminalId);
+/// <summary>O que o PDV precisa saber para mostrar a opção de cobrar na maquininha.</summary>
+public record PosSettingsDto(bool TerminalConfigured, bool Simulated);
 
 public record PaymentSettingsDto(string PixMode, bool NotificationUrlConfigured, bool WebhookSecretConfigured, int PixExpirationMinutes);

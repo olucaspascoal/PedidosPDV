@@ -70,6 +70,36 @@ public static class AdminEndpoints
                 !string.IsNullOrWhiteSpace(mp.NotificationUrl), !string.IsNullOrWhiteSpace(mp.WebhookSecret), mp.PixExpirationMinutes))
             .RequireAuthorization("Admin");
 
+        // ---------- Maquininha Point ----------
+        app.MapGet("/api/settings/pos", async (SettingsService settings, IPointGateway point, CancellationToken ct) =>
+            new PosSettingsDto(await settings.PointTerminalAsync(ct) is not null, point.IsSimulated))
+            .RequireAuthorization();
+
+        var terminals = app.MapGroup("/api/terminals").RequireAuthorization("Admin");
+
+        terminals.MapGet("/", async (IPointGateway point, SettingsService settings, CancellationToken ct) =>
+        {
+            var selected = await settings.PointTerminalAsync(ct);
+            IReadOnlyList<PointTerminal> list;
+            try { list = await point.ListTerminalsAsync(ct); }
+            catch (MercadoPagoException ex) { throw new DomainException($"Não foi possível listar as maquininhas. {PointStatus.FriendlyError(ex)}", 502); }
+            return new TerminalsDto(point.IsSimulated, selected,
+                list.Select(t => new TerminalDto(t.Id, TerminalName(t.Id), t.OperatingMode, t.Id == selected)).ToList());
+        });
+
+        terminals.MapPut("/selected", async (SelectTerminalRequest req, SettingsService settings, CancellationToken ct) =>
+        {
+            await settings.SetAsync(SettingsService.PointTerminalKey, req.TerminalId, ct);
+            return Results.NoContent();
+        });
+
+        terminals.MapPost("/{id}/pdv-mode", async (string id, IPointGateway point, CancellationToken ct) =>
+        {
+            try { await point.SetPdvModeAsync(id, ct); }
+            catch (MercadoPagoException ex) { throw new DomainException($"Não foi possível ativar o modo PDV. {PointStatus.FriendlyError(ex)}", 502); }
+            return Results.NoContent();
+        });
+
         // Webhook do Mercado Pago. Não confia no corpo: só usa o id e consulta o status na API.
         app.MapPost("/api/webhooks/mercadopago", async (HttpRequest request, MercadoPagoOptions mp, PaymentService payments,
             ILoggerFactory loggers, CancellationToken ct) =>
@@ -91,7 +121,8 @@ public static class AdminEndpoints
                 catch (JsonException) { }
             }
 
-            if (type is not ("payment" or null) || string.IsNullOrWhiteSpace(dataId)) return Results.Ok();
+            // "payment" = Pix; "order" = cobrança na maquininha Point.
+            if (type is not ("payment" or "order" or null) || string.IsNullOrWhiteSpace(dataId)) return Results.Ok();
 
             if (!string.IsNullOrWhiteSpace(mp.WebhookSecret) && !ValidSignature(request, dataId, mp.WebhookSecret))
             {
@@ -102,6 +133,15 @@ public static class AdminEndpoints
             await payments.SyncByExternalIdAsync(dataId, ct);
             return Results.Ok();
         });
+    }
+
+    /// <summary>"NEWLAND_N950__N950NCB801293324" → "NEWLAND N950 · 801293324" (o fim do id é o número de série da etiqueta).</summary>
+    private static string TerminalName(string id)
+    {
+        var parts = id.Split("__", 2);
+        var model = parts[0].Replace('_', ' ');
+        var serial = parts.Length > 1 ? parts[1] : "";
+        return serial.Length > 0 ? $"{model} · {(serial.Length > 9 ? serial[^9..] : serial)}" : model;
     }
 
     /// <summary>Valida o cabeçalho x-signature (HMAC-SHA256) enviado pelo Mercado Pago.</summary>

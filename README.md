@@ -47,6 +47,18 @@ MercadoPago__WebhookSecret=...                # assinatura secreta do webhook
 
 Fluxo: `POST /v1/payments` com `payment_method_id=pix` → o app mostra o QR e o copia-e-cola → a confirmação chega pelo webhook (assinatura `x-signature` validada) **e** por consulta a cada 3 s, então funciona mesmo sem URL pública. A API nunca confia no corpo do webhook: sempre consulta o status no Mercado Pago. A venda só fecha (e baixa o estoque) quando o valor é quitado.
 
+## Maquininha Point (Smart 2)
+
+Crédito e débito podem ser enviados direto para a maquininha do Mercado Pago pela **API de Orders** (`POST /v1/orders` com `type: "point"`). O cliente só aproxima, insere ou passa o cartão, e o PDV recebe a aprovação sozinho (por webhook e consultando a cada 3 s).
+
+1. Entre na maquininha com a **mesma conta** do access token (ela precisa estar vinculada a uma loja e um caixa).
+2. Em **Gestão → Configurações → Maquininha Point**: atualize a lista, clique em **Ativar modo PDV** e em **Usar no PDV**.
+3. No painel do Mercado Pago, em Webhooks, marque também o evento **Order (Mercado Pago)** na mesma URL `/api/webhooks/mercadopago`.
+
+No pagamento, Crédito/Débito ganham a opção **Na maquininha** (envia o valor) ou **Só registrar** (maquininha avulsa). A cobrança pode ser cancelada pelo PDV, o motivo de recusa aparece para o caixa, e o **estorno** da venda devolve o valor no cartão pelo Mercado Pago. A bandeira e o final do cartão ficam gravados no pagamento.
+
+Opcionais: `MercadoPago__PointPrintOnTerminal` (`no_ticket` ou `seller_ticket`) e `MercadoPago__PointExpirationMinutes` (0 = padrão do Mercado Pago, 15 min). Sem access token, aparece uma **maquininha simulada** com botões para aprovar ou recusar.
+
 ## Produção: Hostinger + Supabase + API
 
 ```

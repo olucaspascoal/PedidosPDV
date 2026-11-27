@@ -25,6 +25,9 @@ export interface Payment {
   cashReceived: number | null; change: number | null; qrCode: string | null; qrCodeBase64: string | null;
   ticketUrl: string | null; expiresAt: string | null; createdAt: string; paidAt: string | null; simulated: boolean;
   refundedAt: string | null; refundReason: string | null;
+  /** Cobrado na maquininha Point integrada. externalStatus: created | at_terminal | action_required | processed... */
+  viaTerminal: boolean; externalStatus: string | null; statusDetail: string | null;
+  cardBrand: string | null; cardLastDigits: string | null; installments: number | null;
 }
 
 export interface Order {
@@ -57,6 +60,32 @@ export interface Dashboard {
   lowStock: { id: number; name: string; stock: number }[];
   recent: OrderSummary[];
 }
+
+export interface PosSettings { terminalConfigured: boolean; simulated: boolean; }
+export interface Terminal { id: string; name: string; operatingMode: string; selected: boolean; }
+export interface Terminals { simulated: boolean; selectedId: string | null; terminals: Terminal[]; }
+
+/** Motivos que a maquininha devolve, em linguagem de balcão. */
+export const TERMINAL_DETAIL: Record<string, string> = {
+  rejected_by_issuer: 'Recusado pelo banco do cliente.',
+  insufficient_amount: 'Saldo ou limite insuficiente.',
+  amount_limit_exceeded: 'Valor acima do limite do cartão.',
+  high_risk: 'Recusado por segurança. Peça outra forma de pagamento.',
+  bad_filled_card_data: 'Dados do cartão incorretos. Tente de novo.',
+  card_disabled: 'Cartão bloqueado ou inativo.',
+  max_attempts_exceeded: 'Limite de tentativas atingido.',
+  required_call_for_authorize: 'O cliente precisa ligar para o banco e autorizar.',
+  invalid_installments: 'Parcelamento não permitido para este cartão.',
+  processing_error: 'Erro ao processar. Tente de novo.',
+  in_review: 'Pagamento em análise.',
+  canceled_on_terminal: 'Cancelado na maquininha.',
+  canceled_by_api: 'Cobrança cancelada.',
+  canceled: 'Cobrança cancelada.',
+  expired: 'A cobrança expirou na maquininha.',
+  already_queued_order_for_terminal: 'A maquininha já estava com outra cobrança.',
+  no_terminal: 'Nenhuma maquininha configurada.',
+  communication_error: 'Sem comunicação com o Mercado Pago.',
+};
 
 export interface PaymentSettings { pixMode: 'simulado' | 'mercadopago'; notificationUrlConfigured: boolean; webhookSecretConfigured: boolean; pixExpirationMinutes: number; }
 

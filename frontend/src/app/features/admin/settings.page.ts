@@ -1,6 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ApiService, errorMessage } from '../../core/api.service';
-import { PaymentSettings } from '../../core/models';
+import { PaymentSettings, Terminals } from '../../core/models';
+import { ToastService } from '../../core/toast';
 import { Icon } from '../../shared/icon';
 
 @Component({
@@ -30,7 +31,7 @@ import { Icon } from '../../shared/icon';
       }
 
       <div class="how">
-        <h3>Como ativar</h3>
+        <h3>Como ativar o Pix</h3>
         <ol>
           <li>No painel do Mercado Pago, crie uma aplicação em <b>Suas integrações</b> e copie o <b>Access Token</b> de produção.</li>
           <li>No servidor, configure as variáveis de ambiente (os segredos ficam só no backend):
@@ -42,11 +43,72 @@ MercadoPago__WebhookSecret=assinatura-secreta-do-webhook</pre>
         </ol>
       </div>
     </section>
+
+    <section class="card panel">
+      <div class="p-head">
+        <span class="mp point"><app-icon name="card" [size]="22" /></span>
+        <div class="grow"><h2>Maquininha Point</h2><p class="muted small">Crédito e débito enviados direto para a Point Smart, com confirmação automática.</p></div>
+        <button class="icon-btn" (click)="loadTerminals()" [disabled]="tLoading()" aria-label="Atualizar lista de maquininhas"><app-icon name="refresh" [size]="18" /></button>
+      </div>
+
+      @if (tError()) { <p class="err">{{ tError() }}</p> }
+      @if (tLoading() && !t()) { <div class="skeleton" style="height: 72px; margin-top: 16px"></div> }
+      @if (t(); as tt) {
+        @if (tt.simulated) {
+          <p class="note">Modo simulado: a maquininha abaixo é de teste. Com o access token configurado, aparecem as maquininhas da sua conta.</p>
+        }
+        <div class="terminals">
+          @for (term of tt.terminals; track term.id) {
+            <div class="terminal" [class.on]="term.selected">
+              <div class="t-info">
+                <b>{{ term.name }}</b>
+                <span class="muted mono">{{ term.id }}</span>
+                <span class="badge" [class.Paga]="term.operatingMode === 'PDV'" [class.Pendente]="term.operatingMode !== 'PDV'">
+                  {{ term.operatingMode === 'PDV' ? 'Modo PDV (integrada)' : term.operatingMode === 'STANDALONE' ? 'Modo avulso' : 'Modo indefinido' }}</span>
+              </div>
+              <div class="t-actions">
+                @if (term.operatingMode !== 'PDV') {
+                  <button class="btn outline sm" (click)="pdvMode(term.id)" [disabled]="tBusy()">Ativar modo PDV</button>
+                }
+                @if (term.selected) {
+                  <button class="btn ghost sm" (click)="select(null)" [disabled]="tBusy()">Parar de usar</button>
+                } @else {
+                  <button class="btn dark sm" (click)="select(term.id)" [disabled]="tBusy()">Usar no PDV</button>
+                }
+              </div>
+            </div>
+          } @empty {
+            <p class="muted small empty-t">Nenhuma maquininha encontrada nesta conta do Mercado Pago.</p>
+          }
+        </div>
+      }
+
+      <div class="how">
+        <h3>Como ligar a Point Smart 2</h3>
+        <ol>
+          <li>Ligue a maquininha e entre com a <b>mesma conta do Mercado Pago</b> do access token. Ela precisa estar vinculada a uma loja e a um caixa (o app do Mercado Pago faz isso no primeiro acesso).</li>
+          <li>Clique em <b>Atualizar</b> acima, depois em <b>Ativar modo PDV</b> e em <b>Usar no PDV</b>. Se a ativação pela API não for aceita para o seu modelo, ative o modo integrado nas configurações da própria maquininha.</li>
+          <li>Reinicie a maquininha se ela não mostrar a tela de espera de cobranças.</li>
+          <li>No painel do Mercado Pago, em <b>Webhooks</b>, marque também o evento <b>Order (Mercado Pago)</b> na mesma URL do Pix.</li>
+        </ol>
+      </div>
+    </section>
   `,
   styles: `
     .head { margin-bottom: 20px; } .head p { font-size: 14px; margin-top: 4px; }
     .panel { padding: 24px; max-width: 760px; }
     .p-head { display: flex; align-items: center; gap: 14px; }
+    .panel + .panel { margin-top: 16px; }
+    .point { background: #e8f0fe !important; color: #1a56db !important; }
+    .note { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: var(--warn-50); color: var(--warn); font-size: 13px; }
+    .terminals { display: grid; gap: 10px; margin: 16px 0 20px; }
+    .terminal { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px;
+      border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--line); }
+    .terminal.on { box-shadow: inset 0 0 0 2px var(--brand); background: var(--brand-50); }
+    .t-info { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; min-width: 0; }
+    .mono { font-family: ui-monospace, monospace; font-size: 11px; word-break: break-all; }
+    .t-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .empty-t { padding: 8px 0; }
     .mp { width: 48px; height: 48px; border-radius: 14px; background: #e6f7f4; color: #0f8f7c; display: grid; place-items: center; }
     .grow { flex: 1; }
     .small { font-size: 13px; margin-top: 2px; }
@@ -62,11 +124,45 @@ MercadoPago__WebhookSecret=assinatura-secreta-do-webhook</pre>
 })
 export class SettingsPage implements OnInit {
   private api = inject(ApiService);
+  private toast = inject(ToastService);
   protected s = signal<PaymentSettings | null>(null);
   protected error = signal('');
+  protected t = signal<Terminals | null>(null);
+  protected tError = signal('');
+  protected tLoading = signal(false);
+  protected tBusy = signal(false);
 
   async ngOnInit() {
+    this.loadTerminals();
     try { this.s.set(await this.api.paymentSettings()); }
     catch (e) { this.error.set(errorMessage(e)); }
+  }
+
+  async loadTerminals() {
+    this.tLoading.set(true);
+    this.tError.set('');
+    try { this.t.set(await this.api.terminals()); }
+    catch (e) { this.tError.set(errorMessage(e)); }
+    finally { this.tLoading.set(false); }
+  }
+
+  async select(id: string | null) {
+    this.tBusy.set(true);
+    try {
+      await this.api.selectTerminal(id);
+      this.toast.ok(id ? 'Maquininha escolhida para o PDV' : 'O PDV não vai mais cobrar na maquininha');
+      await this.loadTerminals();
+    } catch (e) { this.toast.error(errorMessage(e)); }
+    finally { this.tBusy.set(false); }
+  }
+
+  async pdvMode(id: string) {
+    this.tBusy.set(true);
+    try {
+      await this.api.setPdvMode(id);
+      this.toast.ok('Modo PDV ativado. Reinicie a maquininha se ela não atualizar sozinha.');
+      await this.loadTerminals();
+    } catch (e) { this.toast.error(errorMessage(e)); }
+    finally { this.tBusy.set(false); }
   }
 }

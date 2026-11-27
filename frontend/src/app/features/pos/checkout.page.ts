@@ -4,13 +4,13 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { CatalogStore } from '../../core/catalog.store';
-import { METHOD_ICON, METHOD_LABEL, Order, Payment, PaymentMethod } from '../../core/models';
+import { METHOD_ICON, METHOD_LABEL, Order, Payment, PaymentMethod, PosSettings, TERMINAL_DETAIL } from '../../core/models';
 import { money, parseMoney } from '../../core/storage';
 import { ToastService } from '../../core/toast';
 import { Icon } from '../../shared/icon';
 import { QrCodeView } from '../../shared/ui';
 
-type Step = 'choose' | 'pix' | 'done';
+type Step = 'choose' | 'pix' | 'terminal' | 'done';
 
 @Component({
   selector: 'app-checkout',
@@ -18,8 +18,8 @@ type Step = 'choose' | 'pix' | 'done';
   template: `
     <div class="page">
       <header class="bar">
-        @if (step() === 'pix') {
-          <button class="icon-btn" (click)="leavePix()" aria-label="Voltar"><app-icon name="back" /></button>
+        @if (step() === 'pix' || step() === 'terminal') {
+          <button class="icon-btn" (click)="leavePending()" aria-label="Voltar"><app-icon name="back" /></button>
         } @else if (step() === 'choose') {
           <a class="icon-btn" [routerLink]="['/pdv/comandas', id()]" aria-label="Voltar"><app-icon name="back" /></a>
         } @else { <span class="spacer"></span> }
@@ -85,7 +85,19 @@ type Step = 'choose' | 'pix' | 'done';
                 </div>
               }
               @if (method() === 'Credito' || method() === 'Debito') {
-                <p class="hint">Passe o cartão na maquininha e confirme aqui quando for aprovado.</p>
+                @if (pos()?.terminalConfigured) {
+                  <div class="seg" role="radiogroup" aria-label="Como cobrar o cartão">
+                    <button role="radio" [attr.aria-checked]="useTerminal()" [class.on]="useTerminal()" (click)="useTerminal.set(true)">
+                      <app-icon name="card" [size]="16" />Na maquininha
+                    </button>
+                    <button role="radio" [attr.aria-checked]="!useTerminal()" [class.on]="!useTerminal()" (click)="useTerminal.set(false)">Só registrar</button>
+                  </div>
+                  <p class="hint">{{ useTerminal()
+                    ? 'O valor vai direto para a maquininha: o cliente só aproxima, insere ou passa o cartão.'
+                    : 'Use se o cartão foi passado em outra maquininha. Confirme depois que for aprovado.' }}</p>
+                } @else {
+                  <p class="hint">Passe o cartão na maquininha e confirme aqui quando for aprovado.</p>
+                }
               }
             </section>
 
@@ -93,13 +105,14 @@ type Step = 'choose' | 'pix' | 'done';
               <button class="btn primary lg block" [disabled]="!canPay() || busy()" (click)="pay()">
                 @if (busy()) { <span class="spinner light"></span> }
                 @else if (method() === 'Pix') { <app-icon name="qr" /> Gerar QR Code Pix }
+                @else if (terminalMode()) { <app-icon name="card" /> Enviar {{ amount() | currency }} para a maquininha }
                 @else { Confirmar {{ amount() | currency }} }
               </button>
             </div>
           }
 
           @case ('pix') {
-            @let p = pix()!;
+            @let p = pending()!;
             <section class="pix card">
               <div class="pix-head">
                 <span class="pix-logo"><app-icon name="pix" [size]="18" /></span>
@@ -129,7 +142,46 @@ type Step = 'choose' | 'pix' | 'done';
               }
             </section>
             @if (p.status === 'Pendente') {
-              <button class="btn ghost block" (click)="cancelPix(p)" [disabled]="busy()">Cancelar Pix e escolher outra forma</button>
+              <button class="btn ghost block" (click)="cancelPending(p)" [disabled]="busy()">Cancelar Pix e escolher outra forma</button>
+            }
+          }
+
+          @case ('terminal') {
+            @let t = pending()!;
+            <section class="pix card">
+              <div class="pix-head">
+                <span class="pix-logo card-logo"><app-icon name="card" [size]="18" /></span>
+                <span>{{ methodLabel[t.method] }} na maquininha</span>
+              </div>
+              <div class="pix-value num">{{ t.amount | currency }}</div>
+
+              @if (t.status === 'Pendente') {
+                <div class="device" aria-hidden="true">
+                  <div class="screen"><app-icon name="card" [size]="34" /><span class="num">{{ t.amount | currency }}</span></div>
+                </div>
+                <div class="waiting" aria-live="polite"><span class="pulse"></span>{{ terminalStep(t) }}</div>
+                @if (t.simulated) {
+                  <div class="sim">
+                    <p><b>Maquininha simulada.</b> Configure o access token do Mercado Pago para cobrar na Point de verdade.</p>
+                    <div class="sim-actions">
+                      <button class="btn dark sm" (click)="simulate(t, true)" [disabled]="busy()">Simular aprovação</button>
+                      <button class="btn outline sm" (click)="simulate(t, false)" [disabled]="busy()">Simular recusa</button>
+                    </div>
+                  </div>
+                }
+              } @else {
+                <div class="pix-end">
+                  <app-icon name="alert" [size]="32" />
+                  <p>{{ terminalFailure(t) }}</p>
+                  <button class="btn primary" (click)="pay()" [disabled]="busy()">Enviar de novo</button>
+                  <button class="btn ghost" (click)="leavePending()">Escolher outra forma</button>
+                </div>
+              }
+            </section>
+            @if (t.status === 'Pendente') {
+              <button class="btn ghost block" (click)="cancelPending(t)" [disabled]="busy() || t.statusDetail === 'cancellation_requested'">
+                {{ t.statusDetail === 'cancellation_requested' ? 'Cancelamento pedido. Confirme na maquininha.' : 'Cancelar cobrança na maquininha' }}
+              </button>
             }
           }
 
@@ -144,7 +196,8 @@ type Step = 'choose' | 'pix' | 'done';
               }
               <div class="paid-list">
                 @for (pm of approved(); track pm.id) {
-                  <div class="it"><span><app-icon [name]="methodIcon[pm.method]" [size]="16" /> {{ methodLabel[pm.method] }}</span><span class="num">{{ pm.amount | currency }}</span></div>
+                  <div class="it"><span><app-icon [name]="methodIcon[pm.method]" [size]="16" /> {{ methodLabel[pm.method] }}
+                    @if (pm.cardLastDigits) { <small class="muted">{{ pm.cardBrand }} •••• {{ pm.cardLastDigits }}</small> }</span><span class="num">{{ pm.amount | currency }}</span></div>
                 }
               </div>
             </section>
@@ -202,6 +255,17 @@ type Step = 'choose' | 'pix' | 'done';
     .pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--brand); animation: pulse 1.2s infinite; }
     @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 79, 31, .5); } 100% { box-shadow: 0 0 0 10px rgba(255, 79, 31, 0); } }
     .sim { width: 100%; padding: 14px; border-radius: var(--radius-sm); border: 1.5px dashed var(--line); font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 10px; align-items: center; }
+    .card-logo { background: #e8f0fe; color: #1a56db; }
+    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 999px; background: var(--bg); }
+    .seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 38px; border: 0; border-radius: 999px;
+      background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; }
+    .seg button.on { background: #fff; color: var(--ink); font-weight: 500; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+    .device { width: 170px; padding: 14px 14px 34px; border-radius: 26px; background: #1d1d1f; box-shadow: 0 12px 30px rgba(0,0,0,.18); }
+    .screen { aspect-ratio: 3 / 4; border-radius: 14px; background: linear-gradient(160deg, #fff, #f1f4ff); color: #1a56db;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-weight: 600; color: var(--ink); }
+    .screen app-icon { color: #1a56db; animation: tap 1.6s ease-in-out infinite; }
+    @keyframes tap { 50% { transform: translateY(-6px); } }
+    .sim-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
     .pix-end { display: flex; flex-direction: column; align-items: center; gap: 12px; color: var(--muted); padding: 20px 0; }
     .done { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 24px 0; }
     .ok-ring { width: 96px; height: 96px; border-radius: 50%; background: var(--ok); color: #fff; display: grid; place-items: center;
@@ -225,12 +289,18 @@ export class CheckoutPage {
   protected step = signal<Step>('choose');
   protected method = signal<PaymentMethod>('Pix');
   protected receivedText = signal('');
-  protected pix = signal<Payment | null>(null);
+  protected pending = signal<Payment | null>(null);
   protected busy = signal(false);
   protected lastChange = signal(0);
   private now = signal(Date.now());
   private poll?: ReturnType<typeof setInterval>;
   private tick?: ReturnType<typeof setInterval>;
+
+  protected pos = signal<PosSettings | null>(null);
+  /** Cartão: true = envia para a maquininha integrada; false = só registra (maquininha avulsa). */
+  protected useTerminal = signal(true);
+  protected terminalMode = computed(() =>
+    (this.method() === 'Credito' || this.method() === 'Debito') && !!this.pos()?.terminalConfigured && this.useTerminal());
 
   protected methods: PaymentMethod[] = ['Pix', 'Dinheiro', 'Credito', 'Debito'];
   protected methodLabel = METHOD_LABEL;
@@ -255,7 +325,7 @@ export class CheckoutPage {
     return this.method() !== 'Dinheiro' || this.change() >= 0;
   });
   protected countdown = computed(() => {
-    const exp = this.pix()?.expiresAt;
+    const exp = this.pending()?.expiresAt;
     if (!exp) return '--:--';
     const s = Math.max(0, Math.floor((new Date(exp).getTime() - this.now()) / 1000));
     return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -263,6 +333,7 @@ export class CheckoutPage {
 
   constructor() {
     effect(() => { this.load(Number(this.id())); });
+    this.api.posSettings().then(s => this.pos.set(s)).catch(() => this.pos.set(null));
     inject(DestroyRef).onDestroy(() => this.stopPolling());
   }
 
@@ -272,9 +343,9 @@ export class CheckoutPage {
       this.setOrder(o);
       if (o.status === 'Paga') { this.step.set('done'); return; }
       if (o.status === 'Cancelada') { this.error.set('Esta venda foi cancelada.'); this.order.set(null); return; }
-      // Retoma um Pix pendente (ex.: a página foi recarregada).
-      const pending = o.payments.find(p => p.method === 'Pix' && p.status === 'Pendente');
-      if (pending) this.showPix(pending);
+      // Retoma um Pix ou cobrança na maquininha pendente (ex.: a página foi recarregada).
+      const pending = o.payments.find(p => p.status === 'Pendente' && (p.method === 'Pix' || p.viaTerminal));
+      if (pending) this.showPending(pending);
     } catch (e) {
       this.error.set(errorMessage(e));
     }
@@ -291,16 +362,19 @@ export class CheckoutPage {
   async pay() {
     const o = this.order();
     if (!o || this.busy()) return;
-    const method = this.step() === 'pix' ? 'Pix' : this.method();
-    const amount = this.step() === 'pix' ? this.pix()?.amount ?? this.amount() : this.amount();
+    // "Gerar de novo"/"Enviar de novo" repete a cobrança que estava na tela.
+    const retry = this.step() === 'pix' || this.step() === 'terminal' ? this.pending() : null;
+    const method = retry?.method ?? this.method();
+    const useTerminal = retry ? retry.viaTerminal : this.terminalMode();
+    const amount = this.amount();
     this.busy.set(true);
     try {
       const res = await this.api.pay(o.id, {
-        method, amount,
+        method, amount, useTerminal,
         cashReceived: method === 'Dinheiro' ? parseMoney(this.receivedText()) || amount : undefined,
       });
-      if (method === 'Pix' && res.payment.status === 'Pendente') {
-        this.showPix(res.payment);
+      if (res.payment.status === 'Pendente') {
+        this.showPending(res.payment);
       } else {
         this.lastChange.set(res.payment.change ?? 0);
         await this.afterApproval(res.orderStatus);
@@ -312,23 +386,23 @@ export class CheckoutPage {
     }
   }
 
-  private showPix(p: Payment) {
-    this.pix.set(p);
-    this.step.set('pix');
+  private showPending(p: Payment) {
+    this.pending.set(p);
+    this.step.set(p.viaTerminal ? 'terminal' : 'pix');
     this.stopPolling();
     this.now.set(Date.now());
     this.tick = setInterval(() => this.now.set(Date.now()), 1000);
-    this.poll = setInterval(() => this.checkPix(), 3000);
+    this.poll = setInterval(() => this.checkPending(), 3000);
   }
 
-  private async checkPix() {
-    const p = this.pix();
+  private async checkPending() {
+    const p = this.pending();
     if (!p || p.status !== 'Pendente') return;
     try {
       const res = await this.api.payment(p.id);
-      this.pix.set(res.payment);
+      this.pending.set(res.payment);
       if (res.payment.status === 'Aprovado') {
-        this.toast.ok('Pix recebido!');
+        this.toast.ok(p.viaTerminal ? 'Pagamento aprovado na maquininha!' : 'Pix recebido!');
         await this.afterApproval(res.orderStatus);
       } else if (res.payment.status !== 'Pendente') {
         this.stopPolling();
@@ -346,39 +420,64 @@ export class CheckoutPage {
       this.step.set('done');
     } else {
       this.toast.ok(`Pagamento registrado. Faltam ${money(o.remaining)}.`);
-      this.pix.set(null);
+      this.pending.set(null);
       this.step.set('choose');
     }
   }
 
-  async simulate(p: Payment) {
+  async simulate(p: Payment, approve = true) {
     this.busy.set(true);
     try {
-      const res = await this.api.simulateApproval(p.id);
-      this.pix.set(res.payment);
-      await this.afterApproval(res.orderStatus);
+      const res = approve ? await this.api.simulateApproval(p.id) : await this.api.simulateDecline(p.id);
+      this.pending.set(res.payment);
+      if (res.payment.status === 'Aprovado') await this.afterApproval(res.orderStatus);
+      else this.stopPolling();
     } catch (e) { this.toast.error(errorMessage(e)); }
     finally { this.busy.set(false); }
   }
 
-  async cancelPix(p: Payment) {
+  async cancelPending(p: Payment) {
     this.busy.set(true);
     try {
       const res = await this.api.cancelPayment(p.id);
       if (res.payment.status === 'Aprovado') { await this.afterApproval(res.orderStatus); return; }
+      if (res.payment.status === 'Pendente') {
+        // A maquininha já estava com a cobrança na tela: o cancelamento é confirmado por ela.
+        this.pending.set(res.payment);
+        this.toast.show('Cancelamento pedido. Se o cliente não pagou, cancele também na maquininha.');
+        return;
+      }
       this.stopPolling();
-      this.pix.set(null);
+      this.pending.set(null);
       this.step.set('choose');
-      this.method.set('Dinheiro');
+      if (!p.viaTerminal) this.method.set('Dinheiro');
     } catch (e) { this.toast.error(errorMessage(e)); }
     finally { this.busy.set(false); }
   }
 
-  leavePix() {
-    const p = this.pix();
-    if (p?.status === 'Pendente') { this.cancelPix(p); return; }
-    this.pix.set(null);
+  leavePending() {
+    const p = this.pending();
+    if (p?.status === 'Pendente') { this.cancelPending(p); return; }
+    this.pending.set(null);
     this.step.set('choose');
+  }
+
+  /** Mensagem do andamento da cobrança na maquininha. */
+  terminalStep(p: Payment) {
+    switch (p.externalStatus) {
+      case 'created': return 'Enviando para a maquininha…';
+      case 'action_required': return 'Confirme a operação na maquininha.';
+      default: return p.statusDetail === 'cancellation_requested'
+        ? 'Cancelando na maquininha…'
+        : 'Na tela da maquininha. Peça para o cliente aproximar, inserir ou passar o cartão.';
+    }
+  }
+
+  terminalFailure(p: Payment) {
+    const detail = p.statusDetail ? TERMINAL_DETAIL[p.statusDetail] : null;
+    if (detail) return detail;
+    return p.status === 'Expirado' ? 'A cobrança expirou na maquininha.'
+      : p.status === 'Cancelado' ? 'Cobrança cancelada.' : 'Pagamento não aprovado na maquininha.';
   }
 
   async copy(code: string | null) {

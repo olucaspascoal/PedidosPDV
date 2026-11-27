@@ -12,6 +12,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<AppSetting> Settings => Set<AppSetting>();
     public DbSet<Promotion> Promotions => Set<Promotion>();
     public DbSet<OrderPromotion> OrderPromotions => Set<OrderPromotion>();
 
@@ -89,10 +90,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne<Promotion>().WithMany().HasForeignKey(x => x.PromotionId).OnDelete(DeleteBehavior.SetNull);
         });
 
+        b.Entity<AppSetting>(e =>
+        {
+            e.HasKey(x => x.Key);
+            e.Property(x => x.Key).HasMaxLength(60);
+            e.Property(x => x.Value).HasMaxLength(500);
+        });
+
         b.Entity<Payment>(e =>
         {
             e.Property(x => x.ExternalId).HasMaxLength(64);
             e.Property(x => x.RefundReason).HasMaxLength(200);
+            e.Property(x => x.TerminalId).HasMaxLength(80);
+            e.Property(x => x.ExternalStatus).HasMaxLength(40);
+            e.Property(x => x.StatusDetail).HasMaxLength(60);
+            e.Property(x => x.CardBrand).HasMaxLength(30);
+            e.Property(x => x.CardLastDigits).HasMaxLength(4);
+            e.Ignore(x => x.ViaTerminal);
             e.HasIndex(x => x.ExternalId);
             e.HasIndex(x => x.PaidAt);
         });
