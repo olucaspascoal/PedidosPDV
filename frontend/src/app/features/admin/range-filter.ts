@@ -27,9 +27,12 @@ function shift(days: number) {
     </div>
   `,
   styles: `
-    .wrap { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-    .custom { display: flex; align-items: center; gap: 8px; }
-    .custom .input { height: 36px; width: 150px; font-size: 13px; padding: 0 10px; border-radius: 999px; }
+    :host { display: block; min-width: 0; max-width: 100%; }
+    .wrap { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; min-width: 0; }
+    .wrap .chips { max-width: 100%; }
+    .custom { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .custom .input { height: 36px; width: 150px; min-width: 0; font-size: 13px; padding: 0 10px; border-radius: 999px; }
+    @media (max-width: 640px) { .custom { width: 100%; } .custom .input { flex: 1; width: auto; } }
   `,
 })
 export class RangeFilter {

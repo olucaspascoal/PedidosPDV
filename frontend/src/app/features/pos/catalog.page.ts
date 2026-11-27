@@ -9,12 +9,13 @@ import { Product } from '../../core/models';
 import { Icon } from '../../shared/icon';
 import { Stepper, Thumb } from '../../shared/ui';
 import { CartPanel } from './cart-panel';
+import { CustomAmountDialog } from './custom-amount';
 
 const FEATURED = -1;
 
 @Component({
   selector: 'app-catalog',
-  imports: [CurrencyPipe, FormsModule, RouterLink, Icon, Stepper, Thumb, CartPanel],
+  imports: [CurrencyPipe, FormsModule, RouterLink, Icon, Stepper, Thumb, CartPanel, CustomAmountDialog],
   template: `
     <div class="layout">
       <section class="main">
@@ -33,6 +34,7 @@ const FEATURED = -1;
             <input class="input" type="search" [ngModel]="query()" (ngModelChange)="query.set($event)" placeholder="Buscar produto..." />
           </div>
           <div class="chips">
+            <button class="chip custom" (click)="customOpen.set(true)"><app-icon name="plus" [size]="14" [stroke]="2.5" />Valor avulso</button>
             <button class="chip" [class.active]="cat() === null" (click)="cat.set(null)">Todos</button>
             <button class="chip" [class.active]="cat() === FEATURED" (click)="cat.set(FEATURED)">⭐ Mais pedidos</button>
             @for (c of store.categories(); track c.id) {
@@ -87,6 +89,8 @@ const FEATURED = -1;
       <aside class="side card"><app-cart-panel /></aside>
     </div>
 
+    @if (customOpen()) { <app-custom-amount (closed)="customOpen.set(false)" /> }
+
     @if (!cart.isEmpty()) {
       <a class="floating" routerLink="/pdv/pedido">
         <span class="count">{{ cart.count() }}</span>
@@ -103,6 +107,7 @@ const FEATURED = -1;
     .small { font-size: 13px; }
     .target { display: flex; align-items: center; gap: 8px; padding: 12px 14px; margin-bottom: 12px; border-radius: var(--radius-sm);
       background: var(--brand-50); color: var(--brand-600); font-size: 13px; }
+    .chip.custom { color: var(--brand-600); box-shadow: inset 0 0 0 1.5px var(--brand); background: #fff; font-weight: 500; }
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .sk { height: 230px; }
     .product { position: relative; background: #fff; border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow);
@@ -144,6 +149,7 @@ export class CatalogPage implements OnInit {
 
   protected query = signal('');
   protected cat = signal<number | null>(null);
+  protected customOpen = signal(false);
   protected firstName = computed(() => this.auth.user()?.name.split(' ')[0] ?? '');
 
   protected visible = computed(() => {

@@ -25,14 +25,15 @@ public record SaveProductRequest(string Name, string? Description, decimal Price
     bool TrackStock, int Stock, bool Featured, bool Active);
 
 // ---------- Vendas / comandas ----------
-public record OrderItemInput(int ProductId, int Quantity, string? Notes);
+/// <summary>Item do pedido: um produto do cardápio ou, sem ProductId, um valor avulso (Amount + Description).</summary>
+public record OrderItemInput(int? ProductId, int Quantity, string? Notes, decimal? Amount = null, string? Description = null);
 public record CreateOrderRequest(string? Label, string? Notes, List<OrderItemInput> Items);
 public record AddItemsRequest(List<OrderItemInput> Items);
 public record UpdateItemRequest(int Quantity);
 public record UpdateOrderRequest(string? Label, string? Notes, decimal? Discount);
 public record RefundOrderRequest(string? Reason);
 
-public record OrderItemDto(int Id, int ProductId, string ProductName, decimal UnitPrice, int Quantity, string? Notes, decimal Total);
+public record OrderItemDto(int Id, int? ProductId, string ProductName, decimal UnitPrice, int Quantity, string? Notes, decimal Total);
 
 public record PaymentDto(int Id, int OrderId, PaymentMethod Method, PaymentStatus Status, decimal Amount,
     decimal? CashReceived, decimal? Change, string? QrCode, string? QrCodeBase64, string? TicketUrl,
@@ -89,6 +90,7 @@ public record DashboardDto(
     List<TopProduct> TopProducts, List<LowStockProduct> LowStock, List<OrderSummaryDto> Recent);
 public record MethodTotal(PaymentMethod Method, decimal Amount, int Count);
 public record SeriesPoint(string Label, decimal Amount, int Count);
+/// <param name="ProductId">0 = soma dos valores avulsos.</param>
 public record TopProduct(int ProductId, string Name, int Quantity, decimal Revenue);
 public record LowStockProduct(int Id, string Name, int Stock);
 

@@ -54,8 +54,9 @@ public static class AdminEndpoints
             }).ToList();
 
             var top = paid.SelectMany(o => o.Items)
-                .GroupBy(i => i.ProductId)
-                .Select(g => new TopProduct(g.Key, g.Last().ProductName, g.Sum(i => i.Quantity), g.Sum(i => i.Quantity * i.UnitPrice)))
+                .GroupBy(i => i.ProductId ?? 0)
+                .Select(g => new TopProduct(g.Key, g.Key == 0 ? "Valores avulsos" : g.Last().ProductName,
+                    g.Sum(i => i.Quantity), g.Sum(i => i.Quantity * i.UnitPrice)))
                 .OrderByDescending(x => x.Quantity).ThenByDescending(x => x.Revenue)
                 .Take(8).ToList();
 

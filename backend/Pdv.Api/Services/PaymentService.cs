@@ -248,7 +248,7 @@ public class PaymentService(
 
             if (wasPaid)
             {
-                var ids = order.Items.Select(i => i.ProductId).Distinct().ToList();
+                var ids = OrderService.ProductIds(order);
                 var tracked = await db.Products.Where(p => ids.Contains(p.Id) && p.TrackStock).ToListAsync(ct);
                 foreach (var product in tracked)
                     product.Stock += order.Items.Where(i => i.ProductId == product.Id).Sum(i => i.Quantity);

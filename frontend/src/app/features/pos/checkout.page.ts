@@ -40,7 +40,7 @@ type Step = 'choose' | 'pix' | 'terminal' | 'done';
               <div class="due-value num">{{ o.remaining | currency }}</div>
               @if (o.paid > 0) { <span class="paid-note">{{ o.paid | currency }} já pago de {{ o.total | currency }}</span> }
               <details class="items">
-                <summary>{{ itemCount() }} itens</summary>
+                <summary>{{ itemCount() === 1 ? '1 item' : itemCount() + ' itens' }}</summary>
                 @for (i of o.items; track i.id) {
                   <div class="it"><span>{{ i.quantity }}x {{ i.productName }}</span><span class="num">{{ i.total | currency }}</span></div>
                 }

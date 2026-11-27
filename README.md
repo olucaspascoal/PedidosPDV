@@ -60,6 +60,8 @@ No pagamento, Crédito/Débito ganham a opção **Na maquininha** (envia o valor
 
 **Duas APIs da Point:** em Configurações dá para escolher entre a **nova (Orders)**, recomendada, e a **antiga (Payment Intents)**, que o Mercado Pago marca como descontinuada mas que algumas maquininhas ainda usam. A escolha vale para as próximas cobranças; cada cobrança continua sendo consultada, cancelada e estornada pela API em que foi criada. Na antiga, o cancelamento pelo PDV só funciona antes de a cobrança aparecer na tela da maquininha.
 
+**Valor avulso:** no modo PDV a maquininha não aceita valores digitados nela. Para cobrar um valor livre (couvert, taxa, diversos), use **Valor avulso** na tela de venda: digite o valor como na maquininha (1500 = R$ 15,00) e escolha **Cobrar** (vai direto ao pagamento) ou **Ao pedido** (junta aos outros itens ou à comanda). O valor entra no faturamento e no estorno, fora do estoque e das promoções, e aparece como "Valores avulsos" nos mais vendidos.
+
 Opcionais: `MercadoPago__PointPrintOnTerminal` (`no_ticket` ou `seller_ticket`) e `MercadoPago__PointExpirationMinutes` (0 = padrão do Mercado Pago, 15 min). Sem access token, aparece uma **maquininha simulada** com botões para aprovar ou recusar.
 
 ## Produção: Hostinger + Supabase + API

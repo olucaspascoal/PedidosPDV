@@ -16,9 +16,10 @@ export interface Product {
   trackStock: boolean; stock: number; featured: boolean; active: boolean;
 }
 
-export interface OrderItemInput { productId: number; quantity: number; notes?: string | null; }
+/** Produto do cardápio ou, com productId nulo, um valor avulso (amount + description). */
+export interface OrderItemInput { productId: number | null; quantity: number; notes?: string | null; amount?: number; description?: string; }
 
-export interface OrderItem { id: number; productId: number; productName: string; unitPrice: number; quantity: number; notes: string | null; total: number; }
+export interface OrderItem { id: number; productId: number | null; productName: string; unitPrice: number; quantity: number; notes: string | null; total: number; }
 
 export interface Payment {
   id: number; orderId: number; method: PaymentMethod; status: PaymentStatus; amount: number;

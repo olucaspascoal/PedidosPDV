@@ -22,16 +22,22 @@ public class OrderService(AppDbContext db)
     public async Task AddItemsAsync(Order order, IReadOnlyCollection<OrderItemInput> items, CancellationToken ct = default)
     {
         if (items.Count == 0) throw new DomainException("Adicione pelo menos um item.");
-        var ids = items.Select(i => i.ProductId).Distinct().ToList();
+        var ids = items.Where(i => i.ProductId.HasValue).Select(i => i.ProductId!.Value).Distinct().ToList();
         var products = await db.Products.Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
 
         foreach (var input in items)
         {
             if (input.Quantity is <= 0 or > 999) throw new DomainException("Quantidade inválida.");
-            if (!products.TryGetValue(input.ProductId, out var product) || !product.Active)
+            var notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim();
+
+            if (input.ProductId is null)
+            {
+                AddCustomItem(order, input, notes);
+                continue;
+            }
+            if (!products.TryGetValue(input.ProductId.Value, out var product) || !product.Active)
                 throw new DomainException("Um dos produtos não está mais disponível.");
 
-            var notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim();
             var existing = order.Items.FirstOrDefault(i => i.ProductId == product.Id && i.Notes == notes && i.UnitPrice == product.Price);
             if (existing is not null) existing.Quantity += input.Quantity;
             else order.Items.Add(new OrderItem
@@ -45,6 +51,20 @@ public class OrderService(AppDbContext db)
         await ApplyPromotionsAsync(order, ct);
     }
 
+    /// <summary>Valor avulso: cobrança de um valor livre (couvert, taxa, diversos) sem produto do cardápio.</summary>
+    private static void AddCustomItem(Order order, OrderItemInput input, string? notes)
+    {
+        var amount = Math.Round(input.Amount ?? 0, 2);
+        if (amount is <= 0 or > 100_000) throw new DomainException("Informe um valor avulso entre R$ 0,01 e R$ 100.000,00.");
+        var description = input.Description?.Trim() is { Length: > 0 } d ? (d.Length > 120 ? d[..120] : d) : "Valor avulso";
+        var existing = order.Items.FirstOrDefault(i => i.ProductId is null && i.ProductName == description && i.UnitPrice == amount && i.Notes == notes);
+        if (existing is not null) existing.Quantity += input.Quantity;
+        else order.Items.Add(new OrderItem
+        {
+            ProductId = null, ProductName = description, UnitPrice = amount, Quantity = input.Quantity, Notes = notes,
+        });
+    }
+
     public async Task UpdateItemAsync(Order order, int itemId, int quantity, CancellationToken ct = default)
     {
         var item = order.Items.FirstOrDefault(i => i.Id == itemId) ?? throw new DomainException("Item não encontrado.", 404);
@@ -52,8 +72,8 @@ public class OrderService(AppDbContext db)
         if (quantity == 0) order.Items.Remove(item);
         else item.Quantity = quantity;
 
-        var product = await db.Products.FindAsync([item.ProductId], ct);
-        if (product is not null) EnsureStock(order, [product]);
+        if (item.ProductId is { } productId && await db.Products.FindAsync([productId], ct) is { } product)
+            EnsureStock(order, [product]);
         await ApplyPromotionsAsync(order, ct);
         EnsureConsistent(order);
     }
@@ -66,12 +86,12 @@ public class OrderService(AppDbContext db)
     {
         if (order.Status != OrderStatus.Aberta) return;
         var today = Clock.Today();
-        var ids = order.Items.Select(i => i.ProductId).Distinct().ToList();
+        var ids = ProductIds(order);
         var promos = ids.Count == 0 ? [] : (await db.Promotions.Where(p => p.Active && ids.Contains(p.ProductId)).ToListAsync(ct))
             .Where(p => PromotionCalculator.IsValidOn(p, today)).ToList();
 
         order.Promotions.Clear();
-        foreach (var group in order.Items.GroupBy(i => i.ProductId))
+        foreach (var group in order.Items.Where(i => i.ProductId.HasValue).GroupBy(i => i.ProductId!.Value))
         {
             var quantity = group.Sum(i => i.Quantity);
             var unitPrice = group.Min(i => i.UnitPrice); // se o preço mudou no meio da comanda, usa o menor
@@ -109,12 +129,16 @@ public class OrderService(AppDbContext db)
         order.Status = OrderStatus.Paga;
         order.ClosedAt = DateTime.UtcNow;
 
-        var ids = order.Items.Select(i => i.ProductId).Distinct().ToList();
+        var ids = ProductIds(order);
         var tracked = await db.Products.Where(p => ids.Contains(p.Id) && p.TrackStock).ToListAsync(ct);
         foreach (var product in tracked)
             product.Stock -= order.Items.Where(i => i.ProductId == product.Id).Sum(i => i.Quantity);
         return true;
     }
+
+    /// <summary>Produtos do cardápio na venda (valores avulsos ficam de fora: não têm estoque nem promoção).</summary>
+    public static List<int> ProductIds(Order order) =>
+        order.Items.Where(i => i.ProductId.HasValue).Select(i => i.ProductId!.Value).Distinct().ToList();
 
     private static void EnsureStock(Order order, IEnumerable<Product> products)
     {

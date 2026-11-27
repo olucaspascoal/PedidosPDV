@@ -71,7 +71,8 @@ public class OrderItem
 {
     public int Id { get; set; }
     public int OrderId { get; set; }
-    public int ProductId { get; set; }
+    /// <summary>Vazio = valor avulso (valor e descrição digitados no PDV, fora do estoque e das promoções).</summary>
+    public int? ProductId { get; set; }
     public Product? Product { get; set; }
     public string ProductName { get; set; } = "";
     public decimal UnitPrice { get; set; }

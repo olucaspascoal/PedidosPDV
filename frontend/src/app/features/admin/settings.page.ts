@@ -61,7 +61,7 @@ MercadoPago__WebhookSecret=assinatura-secreta-do-webhook</pre>
           <span class="lbl">API do Mercado Pago</span>
           <div class="seg" role="radiogroup" aria-label="API da maquininha">
             <button role="radio" [attr.aria-checked]="tt.api === 'orders'" [class.on]="tt.api === 'orders'" (click)="setApi('orders')" [disabled]="tBusy()">Nova (Orders)</button>
-            <button role="radio" [attr.aria-checked]="tt.api === 'intents'" [class.on]="tt.api === 'intents'" (click)="setApi('intents')" [disabled]="tBusy()">Antiga (Payment Intents)</button>
+            <button role="radio" [attr.aria-checked]="tt.api === 'intents'" [class.on]="tt.api === 'intents'" (click)="setApi('intents')" [disabled]="tBusy()">Antiga (Intents)</button>
           </div>
           <p class="muted small">{{ tt.api === 'orders'
             ? 'Recomendada pelo Mercado Pago. Se a maquininha não receber as cobranças, teste a antiga.'
@@ -107,8 +107,12 @@ MercadoPago__WebhookSecret=assinatura-secreta-do-webhook</pre>
   `,
   styles: `
     .head { margin-bottom: 20px; } .head p { font-size: 14px; margin-top: 4px; }
-    .panel { padding: 24px; max-width: 760px; }
-    .p-head { display: flex; align-items: center; gap: 14px; }
+    .panel { padding: 24px; max-width: 760px; min-width: 0; }
+    /* No celular o selo/botão desce para baixo do título em vez de espremer o texto. */
+    .p-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .p-head .grow { flex: 1 1 200px; min-width: 0; }
+    /* Um botão pequeno (atualizar) cabe ao lado do título; só o selo, que é largo, desce de linha. */
+    .p-head:has(> .icon-btn) .grow { flex-basis: 0; }
     .panel + .panel { margin-top: 16px; }
     .point { background: #e8f0fe !important; color: #1a56db !important; }
     .note { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: var(--warn-50); color: var(--warn); font-size: 13px; }
@@ -134,8 +138,17 @@ MercadoPago__WebhookSecret=assinatura-secreta-do-webhook</pre>
     .checks li.ok { color: var(--ink); }
     .checks li.ok app-icon { color: var(--ok); }
     .how { border-top: 1px solid var(--line); padding-top: 18px; font-size: 14px; color: var(--ink-2); }
-    .how ol { padding-left: 20px; display: grid; gap: 10px; margin: 10px 0 0; }
-    pre { background: var(--ink); color: #f5f5f5; padding: 14px; border-radius: 12px; font-size: 12px; overflow-x: auto; margin: 8px 0 0; }
+    /* minmax(0, 1fr): sem isso, as linhas longas do bloco de código alargam o grid e a página toda vaza. */
+    .how ol { padding-left: 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 10px 0 0; }
+    .how li { min-width: 0; overflow-wrap: anywhere; }
+    pre { background: var(--ink); color: #f5f5f5; padding: 14px; border-radius: 12px; font-size: 12px; overflow-x: auto; margin: 8px 0 0;
+      max-width: 100%; white-space: pre; overflow-wrap: normal; }
+    @media (max-width: 640px) {
+      .panel { padding: 18px; }
+      .terminal { flex-direction: column; align-items: stretch; }
+      .t-actions .btn { flex: 1; }
+      .seg { max-width: none; }
+    }
   `,
 })
 export class SettingsPage implements OnInit {

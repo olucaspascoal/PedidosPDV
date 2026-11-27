@@ -127,8 +127,9 @@ import { DateRange, RangeFilter } from './range-filter';
   styles: `
     .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
     .head p { font-size: 14px; margin-top: 4px; }
-    .filters { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
-    @media (max-width: 1023px) { .filters { align-items: flex-start; } }
+    .filters { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; min-width: 0; max-width: 100%; }
+    .filters > * { max-width: 100%; }
+    @media (max-width: 1023px) { .filters { align-items: stretch; width: 100%; } }
     .small { font-size: 13px; }
     .d-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
     .meta { display: flex; gap: 10px; align-items: center; margin: 14px 0 6px; flex-wrap: wrap; }

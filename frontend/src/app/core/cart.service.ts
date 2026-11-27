@@ -3,7 +3,8 @@ import { OrderItemInput, Product, Promotion } from './models';
 import { bestPromo } from './promotions';
 import { storage } from './storage';
 
-export interface CartLine { key: string; product: Product; quantity: number; notes: string; }
+/** custom = valor avulso: "product" é sintético (id negativo), com o valor e a descrição digitados. */
+export interface CartLine { key: string; product: Product; quantity: number; notes: string; custom?: boolean; }
 export interface CartTarget { id: number; label: string | null; }
 
 const KEY = 'pdv.cart';
@@ -69,10 +70,23 @@ export class CartService {
     this.lines.update(lines => lines.map(l => (l.key === key ? { ...l, notes, key: `${l.product.id}:${notes.trim()}` } : l)));
   }
 
-  /** Atualiza preço/nome com o catálogo atual e remove itens que saíram de linha. */
+  /** Valor avulso (couvert, taxa, diversos...): entra como uma linha própria do pedido. */
+  addCustom(amount: number, description: string) {
+    const id = -Date.now();
+    const product: Product = {
+      id, name: description.trim() || 'Valor avulso', description: null, price: Math.round(amount * 100) / 100,
+      categoryId: 0, categoryName: 'Valor avulso', categoryIcon: '💵', imageUrl: null,
+      trackStock: false, stock: 0, featured: false, active: true,
+    };
+    this.lines.update(lines => [...lines, { key: `${id}:`, product, quantity: 1, notes: '', custom: true }]);
+  }
+
+  /** Atualiza preço/nome com o catálogo atual e remove itens que saíram de linha (valores avulsos ficam). */
   refresh(products: Product[]) {
     const byId = new Map(products.map(p => [p.id, p]));
-    this.lines.update(lines => lines.filter(l => byId.has(l.product.id)).map(l => ({ ...l, product: byId.get(l.product.id)! })));
+    this.lines.update(lines => lines
+      .filter(l => l.custom || byId.has(l.product.id))
+      .map(l => (l.custom ? l : { ...l, product: byId.get(l.product.id)! })));
   }
 
   startAddingTo(target: CartTarget) {
@@ -81,7 +95,9 @@ export class CartService {
   }
 
   items(): OrderItemInput[] {
-    return this.lines().map(l => ({ productId: l.product.id, quantity: l.quantity, notes: l.notes.trim() || null }));
+    return this.lines().map(l => l.custom
+      ? { productId: null, quantity: l.quantity, notes: l.notes.trim() || null, amount: l.product.price, description: l.product.name }
+      : { productId: l.product.id, quantity: l.quantity, notes: l.notes.trim() || null });
   }
 
   clear() {

@@ -17,6 +17,7 @@ interface Form { id?: number; name: string; role: UserRole; active: boolean; pin
     </header>
 
     <section class="card">
+      <div class="table-wrap">
       <table class="table">
         <thead><tr><th>Nome</th><th>Perfil</th><th>Status</th><th></th></tr></thead>
         <tbody>
@@ -30,6 +31,7 @@ interface Form { id?: number; name: string; role: UserRole; active: boolean; pin
           }
         </tbody>
       </table>
+      </div>
     </section>
 
     @if (form(); as f) {
