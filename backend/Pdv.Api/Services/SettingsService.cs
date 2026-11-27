@@ -7,6 +7,10 @@ namespace Pdv.Api.Services;
 public class SettingsService(AppDbContext db)
 {
     public const string PointTerminalKey = "point.terminal_id";
+    /// <summary>API da Point usada nas cobranças novas: "orders" (nova, padrão) ou "intents" (antiga, Payment Intents).</summary>
+    public const string PointApiKey = "point.api";
+    public const string PointApiOrders = "orders";
+    public const string PointApiLegacy = "intents";
 
     public async Task<string?> GetAsync(string key, CancellationToken ct = default) =>
         (await db.Settings.FindAsync([key], ct))?.Value is { Length: > 0 } v ? v : null;
@@ -24,4 +28,7 @@ public class SettingsService(AppDbContext db)
     }
 
     public Task<string?> PointTerminalAsync(CancellationToken ct = default) => GetAsync(PointTerminalKey, ct);
+
+    public async Task<string> PointApiAsync(CancellationToken ct = default) =>
+        await GetAsync(PointApiKey, ct) == PointApiLegacy ? PointApiLegacy : PointApiOrders;
 }

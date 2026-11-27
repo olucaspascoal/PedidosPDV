@@ -66,6 +66,7 @@ public class MercadoPagoPointGateway(HttpClient http, MercadoPagoOptions options
     : MercadoPagoApi(http, options, log), IPointGateway
 {
     public bool IsSimulated => false;
+    protected override string Token => Options.EffectivePointToken;
 
     public async Task<IReadOnlyList<PointTerminal>> ListTerminalsAsync(CancellationToken ct)
     {

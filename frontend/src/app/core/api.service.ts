@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
   Category, Dashboard, LoginResponse, LoginUser, Order, OrderItemInput, OrderStatus, OrderSummary,
-  PaymentMethod, PaymentResult, PaymentSettings, PosSettings, Terminals, Product, Promotion, PromotionType, User, UserRole,
+  PaymentMethod, PaymentResult, PaymentSettings, PointApi, PosSettings, Terminals, Product, Promotion, PromotionType, User, UserRole,
 } from './models';
 
 declare global { interface Window { PDV_CONFIG?: { apiUrl?: string } } }
@@ -83,6 +83,7 @@ export class ApiService {
   // Maquininha Point
   terminals() { return this.get<Terminals>('/terminals'); }
   selectTerminal(terminalId: string | null) { return this.put<void>('/terminals/selected', { terminalId }); }
+  selectPointApi(api: PointApi) { return this.put<void>('/terminals/api', { api }); }
   setPdvMode(terminalId: string) { return this.post<void>(`/terminals/${encodeURIComponent(terminalId)}/pdv-mode`); }
 
   // Gestão

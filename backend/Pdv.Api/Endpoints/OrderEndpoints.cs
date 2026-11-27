@@ -28,7 +28,7 @@ public static class OrderEndpoints
         orders.MapGet("/{id:int}", async (int id, OrderService svc, IPixGateway pix, CancellationToken ct) =>
         {
             var order = await svc.LoadAsync(id, ct) ?? throw new DomainException("Venda não encontrada.", 404);
-            return OrderDto.From(order, pix.IsSimulated);
+            return OrderDto.From(order);
         });
 
         orders.MapPost("/", async (CreateOrderRequest req, ClaimsPrincipal user, AppDbContext db, OrderService svc, IPixGateway pix, CancellationToken ct) =>
@@ -45,7 +45,7 @@ public static class OrderEndpoints
             var order = await svc.GetOpenAsync(id, ct);
             await svc.AddItemsAsync(order, req.Items ?? [], ct);
             await db.SaveChangesAsync(ct);
-            return Results.Ok(OrderDto.From(order, pix.IsSimulated));
+            return Results.Ok(OrderDto.From(order));
         });
 
         orders.MapPatch("/{id:int}/items/{itemId:int}", async (int id, int itemId, UpdateItemRequest req, AppDbContext db, OrderService svc, IPixGateway pix, CancellationToken ct) =>
@@ -53,7 +53,7 @@ public static class OrderEndpoints
             var order = await svc.GetOpenAsync(id, ct);
             await svc.UpdateItemAsync(order, itemId, req.Quantity, ct);
             await db.SaveChangesAsync(ct);
-            return Results.Ok(OrderDto.From(order, pix.IsSimulated));
+            return Results.Ok(OrderDto.From(order));
         });
 
         orders.MapPatch("/{id:int}", async (int id, UpdateOrderRequest req, ClaimsPrincipal user, AppDbContext db, OrderService svc, IPixGateway pix, CancellationToken ct) =>
@@ -69,7 +69,7 @@ public static class OrderEndpoints
             svc.EnsureConsistent(order);
             await svc.TryCloseAsync(order, ct); // desconto pode quitar o saldo
             await db.SaveChangesAsync(ct);
-            return Results.Ok(OrderDto.From(order, pix.IsSimulated));
+            return Results.Ok(OrderDto.From(order));
         });
 
         orders.MapPost("/{id:int}/cancel", async (int id, AppDbContext db, OrderService svc, PaymentService payments, IPixGateway pix, CancellationToken ct) =>
@@ -82,7 +82,7 @@ public static class OrderEndpoints
             order.Status = OrderStatus.Cancelada;
             order.ClosedAt = DateTime.UtcNow;
             await db.SaveChangesAsync(ct);
-            return Results.Ok(OrderDto.From(order, pix.IsSimulated));
+            return Results.Ok(OrderDto.From(order));
         });
 
         // Estorno da venda inteira (só administradores).
@@ -97,7 +97,7 @@ public static class OrderEndpoints
         {
             var payment = await payments.CreateAsync(id, req, user.UserId(), ct);
             var order = await svc.LoadAsync(id, ct);
-            return Results.Ok(new PaymentStatusDto(PaymentDto.From(payment, payments.Simulated), order!.Status, order.Remaining));
+            return Results.Ok(new PaymentStatusDto(PaymentDto.From(payment), order!.Status, order.Remaining));
         });
 
         var pay = app.MapGroup("/api/payments").RequireAuthorization();
@@ -105,13 +105,13 @@ public static class OrderEndpoints
         pay.MapGet("/{id:int}", async (int id, PaymentService payments, CancellationToken ct) =>
         {
             var payment = await payments.SyncAsync(id, ct);
-            return new PaymentStatusDto(PaymentDto.From(payment, payments.Simulated), payment.Order!.Status, payment.Order.Remaining);
+            return new PaymentStatusDto(PaymentDto.From(payment), payment.Order!.Status, payment.Order.Remaining);
         });
 
         pay.MapPost("/{id:int}/cancel", async (int id, PaymentService payments, CancellationToken ct) =>
         {
             var payment = await payments.CancelAsync(id, ct);
-            return new PaymentStatusDto(PaymentDto.From(payment, payments.Simulated), payment.Order!.Status, payment.Order.Remaining);
+            return new PaymentStatusDto(PaymentDto.From(payment), payment.Order!.Status, payment.Order.Remaining);
         });
 
         // Só existem no modo simulado (sem access token): aprova ou recusa como se o cliente tivesse pago.
@@ -133,11 +133,11 @@ public static class OrderEndpoints
         else if (target.TerminalId is null && pix is SimulatedPixGateway simulator && approve) simulator.Approve(externalId);
         else return Results.NotFound();
         var payment = await payments.SyncAsync(id, ct);
-        return Results.Ok(new PaymentStatusDto(PaymentDto.From(payment, true), payment.Order!.Status, payment.Order.Remaining));
+        return Results.Ok(new PaymentStatusDto(PaymentDto.From(payment), payment.Order!.Status, payment.Order.Remaining));
     }
 
     private static async Task<OrderDto> Reload(int id, OrderService svc, IPixGateway pix, CancellationToken ct) =>
-        OrderDto.From((await svc.LoadAsync(id, ct))!, pix.IsSimulated);
+        OrderDto.From((await svc.LoadAsync(id, ct))!);
 
     private static string? Clean(string? value, int max)
     {

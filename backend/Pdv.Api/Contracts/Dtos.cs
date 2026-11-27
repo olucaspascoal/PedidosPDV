@@ -39,9 +39,11 @@ public record PaymentDto(int Id, int OrderId, PaymentMethod Method, PaymentStatu
     DateTime? ExpiresAt, DateTime CreatedAt, DateTime? PaidAt, bool Simulated, DateTime? RefundedAt, string? RefundReason,
     bool ViaTerminal, string? ExternalStatus, string? StatusDetail, string? CardBrand, string? CardLastDigits, int? Installments)
 {
-    public static PaymentDto From(Payment p, bool simulated) => new(p.Id, p.OrderId, p.Method, p.Status, p.Amount,
+    /// <summary>Simulado = criado pelos simuladores de desenvolvimento (ids "SIM..." do Pix e "ORDSIM..." da maquininha).</summary>
+    public static PaymentDto From(Payment p) => new(p.Id, p.OrderId, p.Method, p.Status, p.Amount,
         p.CashReceived, p.Change, p.QrCode, p.QrCodeBase64, p.TicketUrl, p.ExpiresAt, p.CreatedAt, p.PaidAt,
-        simulated && (p.Method == PaymentMethod.Pix || p.ViaTerminal), p.RefundedAt, p.RefundReason,
+        p.ExternalId is { } ext && (ext.StartsWith("SIM", StringComparison.Ordinal) || ext.StartsWith("ORDSIM", StringComparison.Ordinal)),
+        p.RefundedAt, p.RefundReason,
         p.ViaTerminal, p.ExternalStatus, p.StatusDetail, p.CardBrand, p.CardLastDigits, p.Installments);
 }
 
@@ -51,12 +53,12 @@ public record OrderDto(int Id, string? Label, string? Notes, OrderStatus Status,
     DateTime? ClosedAt, decimal Subtotal, decimal PromoDiscount, List<OrderPromotionDto> Promotions, decimal Discount,
     decimal Total, decimal Paid, decimal Remaining, List<OrderItemDto> Items, List<PaymentDto> Payments)
 {
-    public static OrderDto From(Order o, bool simulated) => new(o.Id, o.Label, o.Notes, o.Status, o.User?.Name ?? "",
+    public static OrderDto From(Order o) => new(o.Id, o.Label, o.Notes, o.Status, o.User?.Name ?? "",
         o.CreatedAt, o.ClosedAt, o.Subtotal, o.PromoDiscount,
         o.Promotions.OrderBy(p => p.Id).Select(p => new OrderPromotionDto(p.Description, p.Amount)).ToList(),
         o.Discount, o.Total, o.Paid, o.Remaining,
         o.Items.OrderBy(i => i.Id).Select(i => new OrderItemDto(i.Id, i.ProductId, i.ProductName, i.UnitPrice, i.Quantity, i.Notes, i.UnitPrice * i.Quantity)).ToList(),
-        o.Payments.OrderBy(p => p.Id).Select(p => PaymentDto.From(p, simulated)).ToList());
+        o.Payments.OrderBy(p => p.Id).Select(p => PaymentDto.From(p)).ToList());
 }
 
 public record OrderSummaryDto(int Id, string? Label, OrderStatus Status, string UserName, DateTime CreatedAt,
@@ -91,7 +93,9 @@ public record TopProduct(int ProductId, string Name, int Quantity, decimal Reven
 public record LowStockProduct(int Id, string Name, int Stock);
 
 public record TerminalDto(string Id, string Name, string OperatingMode, bool Selected);
-public record TerminalsDto(bool Simulated, string? SelectedId, List<TerminalDto> Terminals);
+/// <param name="Api">"orders" (API nova) ou "intents" (API antiga, Payment Intents).</param>
+public record TerminalsDto(bool Simulated, string? SelectedId, List<TerminalDto> Terminals, string Api);
+public record SelectPointApiRequest(string Api);
 public record SelectTerminalRequest(string? TerminalId);
 /// <summary>O que o PDV precisa saber para mostrar a opção de cobrar na maquininha.</summary>
 public record PosSettingsDto(bool TerminalConfigured, bool Simulated);

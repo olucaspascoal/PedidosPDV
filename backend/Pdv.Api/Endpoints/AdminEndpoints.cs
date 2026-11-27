@@ -84,7 +84,17 @@ public static class AdminEndpoints
             try { list = await point.ListTerminalsAsync(ct); }
             catch (MercadoPagoException ex) { throw new DomainException($"Não foi possível listar as maquininhas. {PointStatus.FriendlyError(ex)}", 502); }
             return new TerminalsDto(point.IsSimulated, selected,
-                list.Select(t => new TerminalDto(t.Id, TerminalName(t.Id), t.OperatingMode, t.Id == selected)).ToList());
+                list.Select(t => new TerminalDto(t.Id, TerminalName(t.Id), t.OperatingMode, t.Id == selected)).ToList(),
+                await settings.PointApiAsync(ct));
+        });
+
+        // Troca a API usada nas próximas cobranças; as que já existem continuam na API em que foram criadas.
+        terminals.MapPut("/api", async (SelectPointApiRequest req, SettingsService settings, CancellationToken ct) =>
+        {
+            if (req.Api is not (SettingsService.PointApiOrders or SettingsService.PointApiLegacy))
+                throw new DomainException("API inválida. Use \"orders\" ou \"intents\".");
+            await settings.SetAsync(SettingsService.PointApiKey, req.Api, ct);
+            return Results.NoContent();
         });
 
         terminals.MapPut("/selected", async (SelectTerminalRequest req, SettingsService settings, CancellationToken ct) =>
@@ -117,14 +127,20 @@ public static class AdminEndpoints
                     if (root.TryGetProperty("type", out var tp) && tp.ValueKind == JsonValueKind.String) type ??= tp.GetString();
                     if (root.TryGetProperty("data", out var data) && data.TryGetProperty("id", out var idEl))
                         dataId ??= idEl.ToString();
+                    if (root.TryGetProperty("topic", out var tpc) && tpc.ValueKind == JsonValueKind.String) type ??= tpc.GetString();
+                    // API antiga da Point: o aviso traz o id da intenção na raiz.
+                    if (type == "point_integration_wh" && root.TryGetProperty("id", out var rootId)) dataId ??= rootId.ToString();
                 }
                 catch (JsonException) { }
             }
 
             // "payment" = Pix; "order" = cobrança na maquininha Point.
-            if (type is not ("payment" or "order" or null) || string.IsNullOrWhiteSpace(dataId)) return Results.Ok();
+            // "payment" = Pix; "order" = maquininha (API nova); "point_integration_wh" = maquininha (API antiga).
+            if (type is not ("payment" or "order" or "point_integration_wh" or null) || string.IsNullOrWhiteSpace(dataId)) return Results.Ok();
 
-            if (!string.IsNullOrWhiteSpace(mp.WebhookSecret) && !ValidSignature(request, dataId, mp.WebhookSecret))
+            // Pix e maquininha podem vir de aplicações diferentes, cada uma com sua assinatura.
+            var secrets = new[] { mp.WebhookSecret, mp.PointWebhookSecret }.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+            if (secrets.Count > 0 && !secrets.Any(secret => ValidSignature(request, dataId, secret)))
             {
                 log.LogWarning("Webhook do Mercado Pago com assinatura inválida para {DataId}", dataId);
                 return Results.Unauthorized();

@@ -18,8 +18,6 @@ public class PaymentService(
     // Suficiente para uma única instância da API; com várias instâncias use um lock distribuído.
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
-    public bool Simulated => pix.IsSimulated;
-
     public async Task<Payment> CreateAsync(int orderId, CreatePaymentRequest req, int userId, CancellationToken ct)
     {
         await Gate.WaitAsync(ct);

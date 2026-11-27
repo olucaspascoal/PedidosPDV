@@ -51,11 +51,14 @@ Fluxo: `POST /v1/payments` com `payment_method_id=pix` → o app mostra o QR e o
 
 Crédito e débito podem ser enviados direto para a maquininha do Mercado Pago pela **API de Orders** (`POST /v1/orders` com `type: "point"`). O cliente só aproxima, insere ou passa o cartão, e o PDV recebe a aprovação sozinho (por webhook e consultando a cada 3 s).
 
-1. Entre na maquininha com a **mesma conta** do access token (ela precisa estar vinculada a uma loja e um caixa).
-2. Em **Gestão → Configurações → Maquininha Point**: atualize a lista, clique em **Ativar modo PDV** e em **Usar no PDV**.
-3. No painel do Mercado Pago, em Webhooks, marque também o evento **Order (Mercado Pago)** na mesma URL `/api/webhooks/mercadopago`.
+1. Crie no Mercado Pago uma aplicação de **Pagamentos presenciais → Mercado Pago Point** e coloque o Access Token de produção dela em `MercadoPago__PointAccessToken` (e a assinatura do webhook dela em `MercadoPago__PointWebhookSecret`). O Pix continua com a credencial do Checkout Transparente em `MercadoPago__AccessToken`. Se `MercadoPago__PointAccessToken` ficar vazio, a maquininha usa a mesma credencial do Pix.
+2. Entre na maquininha com a **mesma conta** do Mercado Pago (ela precisa estar vinculada a uma loja e um caixa).
+3. Em **Gestão → Configurações → Maquininha Point**: atualize a lista, clique em **Ativar modo PDV** e em **Usar no PDV**.
+4. No painel do Mercado Pago, na aplicação Point, em Webhooks, marque o evento **Order (Mercado Pago)** na mesma URL `/api/webhooks/mercadopago`.
 
 No pagamento, Crédito/Débito ganham a opção **Na maquininha** (envia o valor) ou **Só registrar** (maquininha avulsa). A cobrança pode ser cancelada pelo PDV, o motivo de recusa aparece para o caixa, e o **estorno** da venda devolve o valor no cartão pelo Mercado Pago. A bandeira e o final do cartão ficam gravados no pagamento.
+
+**Duas APIs da Point:** em Configurações dá para escolher entre a **nova (Orders)**, recomendada, e a **antiga (Payment Intents)**, que o Mercado Pago marca como descontinuada mas que algumas maquininhas ainda usam. A escolha vale para as próximas cobranças; cada cobrança continua sendo consultada, cancelada e estornada pela API em que foi criada. Na antiga, o cancelamento pelo PDV só funciona antes de a cobrança aparecer na tela da maquininha.
 
 Opcionais: `MercadoPago__PointPrintOnTerminal` (`no_ticket` ou `seller_ticket`) e `MercadoPago__PointExpirationMinutes` (0 = padrão do Mercado Pago, 15 min). Sem access token, aparece uma **maquininha simulada** com botões para aprovar ou recusar.
 

@@ -13,11 +13,22 @@ public class MercadoPagoOptions
     public string AccessToken { get; set; } = "";
     /// <summary>Assinatura secreta do webhook (Suas integrações → Webhooks). Opcional, mas recomendado.</summary>
     public string WebhookSecret { get; set; } = "";
+    /// <summary>
+    /// Token da aplicação "Mercado Pago Point" (opcional). Quando preenchido, a maquininha usa este token
+    /// e o Pix continua com <see cref="AccessToken"/>. Vazio = a maquininha usa o mesmo token do Pix.
+    /// </summary>
+    public string PointAccessToken { get; set; } = "";
+    /// <summary>Assinatura secreta do webhook da aplicação Point (cada aplicação tem a sua).</summary>
+    public string PointWebhookSecret { get; set; } = "";
+
+    public string EffectivePointToken => string.IsNullOrWhiteSpace(PointAccessToken) ? AccessToken : PointAccessToken;
     /// <summary>URL pública para o Mercado Pago avisar mudanças, ex.: https://seu-dominio/api/webhooks/mercadopago</summary>
     public string NotificationUrl { get; set; } = "";
     /// <summary>E-mail do pagador exigido pela API quando o cliente não informa um.</summary>
     public string DefaultPayerEmail { get; set; } = "cliente@exemplo.com.br";
     public int PixExpirationMinutes { get; set; } = 15;
+    /// <summary>Endereço da API (só muda em testes, para apontar para um servidor falso).</summary>
+    public string BaseUrl { get; set; } = "https://api.mercadopago.com/";
     /// <summary>Maquininha Point: "no_ticket" (não imprime) ou "seller_ticket" (imprime a via do estabelecimento).</summary>
     public string PointPrintOnTerminal { get; set; } = "no_ticket";
     /// <summary>Validade da cobrança na maquininha, em minutos. 0 = padrão do Mercado Pago (15 minutos).</summary>
@@ -40,11 +51,13 @@ public class MercadoPagoException(string message, string? code = null, int statu
 public abstract class MercadoPagoApi(HttpClient http, MercadoPagoOptions options, ILogger log)
 {
     protected MercadoPagoOptions Options => options;
+    /// <summary>Token usado nas chamadas (a maquininha pode ter um token próprio).</summary>
+    protected virtual string Token => options.AccessToken;
 
     protected HttpRequestMessage Request(HttpMethod method, string path, object? body = null)
     {
         var msg = new HttpRequestMessage(method, path);
-        msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.AccessToken);
+        msg.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
         if (body is not null) msg.Content = JsonContent.Create(body);
         return msg;
     }

@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ApiService, errorMessage } from '../../core/api.service';
-import { PaymentSettings, Terminals } from '../../core/models';
+import { PaymentSettings, PointApi, Terminals } from '../../core/models';
 import { ToastService } from '../../core/toast';
 import { Icon } from '../../shared/icon';
 
@@ -57,6 +57,17 @@ MercadoPago__WebhookSecret=assinatura-secreta-do-webhook</pre>
         @if (tt.simulated) {
           <p class="note">Modo simulado: a maquininha abaixo é de teste. Com o access token configurado, aparecem as maquininhas da sua conta.</p>
         }
+        <div class="api-choice">
+          <span class="lbl">API do Mercado Pago</span>
+          <div class="seg" role="radiogroup" aria-label="API da maquininha">
+            <button role="radio" [attr.aria-checked]="tt.api === 'orders'" [class.on]="tt.api === 'orders'" (click)="setApi('orders')" [disabled]="tBusy()">Nova (Orders)</button>
+            <button role="radio" [attr.aria-checked]="tt.api === 'intents'" [class.on]="tt.api === 'intents'" (click)="setApi('intents')" [disabled]="tBusy()">Antiga (Payment Intents)</button>
+          </div>
+          <p class="muted small">{{ tt.api === 'orders'
+            ? 'Recomendada pelo Mercado Pago. Se a maquininha não receber as cobranças, teste a antiga.'
+            : 'O Mercado Pago marca esta API como descontinuada. Use enquanto a nova não funcionar na sua maquininha.' }}
+            Vale para as próximas cobranças; as que já existem continuam na API em que foram criadas.</p>
+        </div>
         <div class="terminals">
           @for (term of tt.terminals; track term.id) {
             <div class="terminal" [class.on]="term.selected">
@@ -101,6 +112,11 @@ MercadoPago__WebhookSecret=assinatura-secreta-do-webhook</pre>
     .panel + .panel { margin-top: 16px; }
     .point { background: #e8f0fe !important; color: #1a56db !important; }
     .note { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: var(--warn-50); color: var(--warn); font-size: 13px; }
+    .api-choice { display: grid; gap: 8px; margin-top: 16px; }
+    .api-choice .lbl { font-size: 13px; color: var(--muted); }
+    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 999px; background: var(--bg); max-width: 460px; }
+    .seg button { height: 36px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; }
+    .seg button.on { background: #fff; color: var(--ink); font-weight: 500; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
     .terminals { display: grid; gap: 10px; margin: 16px 0 20px; }
     .terminal { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px;
       border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--line); }
@@ -151,6 +167,17 @@ export class SettingsPage implements OnInit {
     try {
       await this.api.selectTerminal(id);
       this.toast.ok(id ? 'Maquininha escolhida para o PDV' : 'O PDV não vai mais cobrar na maquininha');
+      await this.loadTerminals();
+    } catch (e) { this.toast.error(errorMessage(e)); }
+    finally { this.tBusy.set(false); }
+  }
+
+  async setApi(api: PointApi) {
+    if (this.t()?.api === api) return;
+    this.tBusy.set(true);
+    try {
+      await this.api.selectPointApi(api);
+      this.toast.ok(api === 'orders' ? 'Usando a API nova (Orders)' : 'Usando a API antiga (Payment Intents)');
       await this.loadTerminals();
     } catch (e) { this.toast.error(errorMessage(e)); }
     finally { this.tBusy.set(false); }

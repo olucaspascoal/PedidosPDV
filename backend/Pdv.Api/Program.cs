@@ -82,23 +82,28 @@ builder.Services.AddRateLimiter(o =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
 });
 
-// Mercado Pago: sem access token, roda o Pix simulado para desenvolvimento.
+// Mercado Pago: sem token, Pix e/ou maquininha rodam simulados para desenvolvimento.
+// O Pix usa MercadoPago:AccessToken; a maquininha usa MercadoPago:PointAccessToken (ou o mesmo token, se vazio).
 var mp = builder.Configuration.GetSection("MercadoPago").Get<MercadoPagoOptions>() ?? new MercadoPagoOptions();
 builder.Services.AddSingleton(mp);
-if (string.IsNullOrWhiteSpace(mp.AccessToken))
+void MercadoPagoClient(HttpClient c)
 {
-    builder.Services.AddSingleton<IPixGateway, SimulatedPixGateway>();
-    builder.Services.AddSingleton<IPointGateway, SimulatedPointGateway>();
+    c.BaseAddress = new Uri(mp.BaseUrl.TrimEnd('/') + "/");
+    c.Timeout = TimeSpan.FromSeconds(20);
 }
+if (string.IsNullOrWhiteSpace(mp.AccessToken))
+    builder.Services.AddSingleton<IPixGateway, SimulatedPixGateway>();
+else
+    builder.Services.AddHttpClient<IPixGateway, MercadoPagoPixGateway>(MercadoPagoClient);
+
+if (string.IsNullOrWhiteSpace(mp.EffectivePointToken))
+    builder.Services.AddSingleton<IPointGateway, SimulatedPointGateway>();
 else
 {
-    static void MercadoPagoClient(HttpClient c)
-    {
-        c.BaseAddress = new Uri("https://api.mercadopago.com/");
-        c.Timeout = TimeSpan.FromSeconds(20);
-    }
-    builder.Services.AddHttpClient<IPixGateway, MercadoPagoPixGateway>(MercadoPagoClient);
-    builder.Services.AddHttpClient<IPointGateway, MercadoPagoPointGateway>(MercadoPagoClient);
+    // Maquininha: API nova (Orders) e antiga (Payment Intents); o roteador escolhe pela configuração.
+    builder.Services.AddHttpClient<MercadoPagoPointGateway>(MercadoPagoClient);
+    builder.Services.AddHttpClient<MercadoPagoPointLegacyGateway>(MercadoPagoClient);
+    builder.Services.AddScoped<IPointGateway, PointGatewayRouter>();
 }
 
 builder.Services.AddScoped<OrderService>();
@@ -143,5 +148,9 @@ app.Logger.LogInformation("Banco: {Provider}", DatabaseSetup.IsPostgres(connecti
 
 if (string.IsNullOrWhiteSpace(mp.AccessToken))
     app.Logger.LogWarning("Mercado Pago sem access token: Pix em MODO SIMULADO.");
+if (string.IsNullOrWhiteSpace(mp.EffectivePointToken))
+    app.Logger.LogWarning("Mercado Pago sem token para a maquininha: maquininha em MODO SIMULADO.");
+else if (!string.IsNullOrWhiteSpace(mp.PointAccessToken))
+    app.Logger.LogInformation("Maquininha usando a credencial própria (MercadoPago:PointAccessToken).");
 
 app.Run();
