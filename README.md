@@ -47,6 +47,14 @@ MercadoPago__WebhookSecret=...                # assinatura secreta do webhook
 
 Fluxo: `POST /v1/payments` com `payment_method_id=pix` → o app mostra o QR e o copia-e-cola → a confirmação chega pelo webhook (assinatura `x-signature` validada) **e** por consulta a cada 3 s, então funciona mesmo sem URL pública. A API nunca confia no corpo do webhook: sempre consulta o status no Mercado Pago. A venda só fecha (e baixa o estoque) quando o valor é quitado.
 
+## Comprovante não fiscal
+
+Depois do pagamento, **Imprimir comprovante** abre o comprovante no formato de bobina térmica (58 ou 80 mm) e chama a janela de impressão do aparelho: escolha a impressora térmica (USB, Bluetooth ou rede) ou "Salvar como PDF". Também dá para imprimir na comanda (uma **conferência de conta** enquanto ela está aberta) e no detalhe da venda em Gestão → Vendas. Nome, CNPJ, endereço, telefone, rodapé e largura da bobina ficam em **Gestão → Configurações → Comprovante**.
+
+**Na maquininha:** com uma Point configurada, **Na maquininha** envia o comprovante para a impressora da Point Smart pela API de Terminals (`POST /terminals/v1/actions`, tipo `print`), em 32 colunas e sem acentos. Em Configurações → Comprovante dá para imprimir na maquininha **automaticamente** quando o pagamento é aprovado. Na Smart 1 e 2, o Mercado Pago só libera a impressão personalizada depois de um pedido ao **suporte do Mercado Pago**.
+
+O comprovante **não é documento fiscal**. Para cupom fiscal é preciso emitir NFC-e (certificado digital, CSC da SEFAZ e dados fiscais dos produtos), o que ainda não está no sistema. A Point também pode imprimir o comprovante do cartão: `MercadoPago__PointPrintOnTerminal=seller_ticket`.
+
 ## Maquininha Point (Smart 2)
 
 Crédito e débito podem ser enviados direto para a maquininha do Mercado Pago pela **API de Orders** (`POST /v1/orders` com `type: "point"`). O cliente só aproxima, insere ou passa o cartão, e o PDV recebe a aprovação sozinho (por webhook e consultando a cada 3 s).

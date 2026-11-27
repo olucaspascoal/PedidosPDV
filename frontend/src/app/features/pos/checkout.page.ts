@@ -202,6 +202,20 @@ type Step = 'choose' | 'pix' | 'terminal' | 'done';
               </div>
             </section>
             <div class="footer">
+              @if (pos()?.terminalConfigured) {
+                <div class="print-row">
+                  <button class="btn outline" (click)="printOnTerminal(o.id)" [disabled]="printing()">
+                    <app-icon name="card" [size]="18" />{{ printing() ? 'Enviando…' : 'Na maquininha' }}
+                  </button>
+                  <a class="btn outline" [routerLink]="['/imprimir/venda', o.id]" [queryParams]="{ auto: 1 }">
+                    <app-icon name="receipt" [size]="18" />Na impressora
+                  </a>
+                </div>
+              } @else {
+                <a class="btn outline block" [routerLink]="['/imprimir/venda', o.id]" [queryParams]="{ auto: 1 }">
+                  <app-icon name="receipt" [size]="18" />Imprimir comprovante
+                </a>
+              }
               <a class="btn primary lg block" routerLink="/pdv">Nova venda</a>
               <a class="btn ghost block" routerLink="/pdv/comandas">Ver comandas</a>
             </div>
@@ -273,6 +287,7 @@ type Step = 'choose' | 'pix' | 'terminal' | 'done';
     @keyframes pop { from { transform: scale(.6); opacity: 0; } }
     .done-total { font-size: 36px; font-weight: 600; margin: 4px 0 12px; }
     .paid-list { width: 100%; }
+    .print-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .paid-list .it { border-color: var(--line); font-size: 14px; }
     .paid-list .it span { display: inline-flex; gap: 6px; align-items: center; }
   `,
@@ -292,6 +307,8 @@ export class CheckoutPage {
   protected pending = signal<Payment | null>(null);
   protected busy = signal(false);
   protected lastChange = signal(0);
+  protected printing = signal(false);
+  private autoPrinted = false;
   private now = signal(Date.now());
   private poll?: ReturnType<typeof setInterval>;
   private tick?: ReturnType<typeof setInterval>;
@@ -418,6 +435,11 @@ export class CheckoutPage {
     this.catalog.invalidate();
     if (orderStatus === 'Paga' || o.status === 'Paga') {
       this.step.set('done');
+      // Impressão automática na maquininha (Configurações → Comprovante), uma vez por venda.
+      if (this.pos()?.autoPrintTerminal && this.pos()?.terminalConfigured && !this.autoPrinted) {
+        this.autoPrinted = true;
+        this.printOnTerminal(o.id, true);
+      }
     } else {
       this.toast.ok(`Pagamento registrado. Faltam ${money(o.remaining)}.`);
       this.pending.set(null);
@@ -460,6 +482,19 @@ export class CheckoutPage {
     if (p?.status === 'Pendente') { this.cancelPending(p); return; }
     this.pending.set(null);
     this.step.set('choose');
+  }
+
+  async printOnTerminal(orderId: number, auto = false) {
+    if (this.printing()) return;
+    this.printing.set(true);
+    try {
+      const r = await this.api.printOnTerminal(orderId);
+      this.toast.ok(r.simulated ? 'Comprovante enviado (maquininha simulada)' : 'Comprovante enviado para a maquininha');
+    } catch (e) {
+      this.toast.error(auto ? `Impressão automática: ${errorMessage(e)}` : errorMessage(e));
+    } finally {
+      this.printing.set(false);
+    }
   }
 
   /** Mensagem do andamento da cobrança na maquininha. */

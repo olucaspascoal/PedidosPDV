@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
   Category, Dashboard, LoginResponse, LoginUser, Order, OrderItemInput, OrderStatus, OrderSummary,
-  PaymentMethod, PaymentResult, PaymentSettings, PointApi, PosSettings, Terminals, Product, Promotion, PromotionType, User, UserRole,
+  PaymentMethod, PaymentResult, PaymentSettings, PointApi, PosSettings, PrintResult, ReceiptSettings, Terminals, Product, Promotion, PromotionType, User, UserRole,
 } from './models';
 
 declare global { interface Window { PDV_CONFIG?: { apiUrl?: string } } }
@@ -79,6 +79,10 @@ export class ApiService {
   simulateApproval(id: number) { return this.post<PaymentResult>(`/payments/${id}/simulate-approval`); }
   simulateDecline(id: number) { return this.post<PaymentResult>(`/payments/${id}/simulate-decline`); }
   posSettings() { return this.get<PosSettings>('/settings/pos'); }
+  receiptSettings() { return this.get<ReceiptSettings>('/settings/receipt'); }
+  saveReceiptSettings(r: ReceiptSettings) { return this.put<ReceiptSettings>('/settings/receipt', r); }
+  /** Imprime o comprovante na impressora da maquininha Point. */
+  printOnTerminal(orderId: number) { return this.post<PrintResult>(`/orders/${orderId}/print-terminal`); }
 
   // Maquininha Point
   terminals() { return this.get<Terminals>('/terminals'); }

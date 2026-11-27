@@ -1,12 +1,13 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { ApiService, errorMessage } from '../../core/api.service';
-import { PaymentSettings, PointApi, Terminals } from '../../core/models';
+import { PaymentSettings, PointApi, ReceiptSettings, Terminals } from '../../core/models';
 import { ToastService } from '../../core/toast';
 import { Icon } from '../../shared/icon';
 
 @Component({
   selector: 'app-settings',
-  imports: [Icon],
+  imports: [Icon, FormsModule],
   template: `
     <header class="head"><h1>Configurações</h1><p class="muted">Integração de pagamentos e informações do sistema.</p></header>
 
@@ -104,6 +105,45 @@ MercadoPago__WebhookSecret=assinatura-secreta-do-webhook</pre>
         </ol>
       </div>
     </section>
+
+    <section class="card panel">
+      <div class="p-head">
+        <span class="mp receipt"><app-icon name="receipt" [size]="22" /></span>
+        <div class="grow"><h2>Comprovante</h2><p class="muted small">Cabeçalho e rodapé do comprovante não fiscal impresso no PDV.</p></div>
+      </div>
+      @if (r(); as rc) {
+        <form class="grid-form receipt-form" (ngSubmit)="saveReceipt(rc)">
+          <label class="field full">Nome do estabelecimento
+            <input class="input" name="storeName" [(ngModel)]="rc.storeName" maxlength="80" required />
+          </label>
+          <label class="field">CNPJ ou CPF (opcional)
+            <input class="input" name="document" [(ngModel)]="rc.document" maxlength="40" placeholder="00.000.000/0001-00" />
+          </label>
+          <label class="field">Telefone (opcional)
+            <input class="input" name="phone" [(ngModel)]="rc.phone" maxlength="40" inputmode="tel" />
+          </label>
+          <label class="field full">Endereço (opcional)
+            <input class="input" name="address" [(ngModel)]="rc.address" maxlength="200" />
+          </label>
+          <label class="field full">Mensagem no rodapé
+            <input class="input" name="footer" [(ngModel)]="rc.footer" maxlength="200" />
+          </label>
+          <div class="field full">Largura da bobina
+            <div class="seg" role="radiogroup" aria-label="Largura da bobina">
+              <button type="button" role="radio" [attr.aria-checked]="rc.paperWidth === 80" [class.on]="rc.paperWidth === 80" (click)="rc.paperWidth = 80">80 mm</button>
+              <button type="button" role="radio" [attr.aria-checked]="rc.paperWidth === 58" [class.on]="rc.paperWidth === 58" (click)="rc.paperWidth = 58">58 mm</button>
+            </div>
+          </div>
+          <label class="switch full"><input type="checkbox" name="autoPrintTerminal" [(ngModel)]="rc.autoPrintTerminal" />
+            Imprimir na maquininha automaticamente quando o pagamento for aprovado</label>
+          <p class="muted small full">Para imprimir na Point Smart, o Mercado Pago precisa liberar a impressão personalizada no aparelho: peça ao suporte do Mercado Pago. Na maquininha o texto sai sem acentos, em 32 colunas.</p>
+          <p class="muted small full">O comprovante sai pela janela de impressão do aparelho: escolha a impressora térmica (USB, Bluetooth ou rede) ou "Salvar como PDF". Não é documento fiscal.</p>
+          <div class="full receipt-actions">
+            <button class="btn primary" [disabled]="rBusy()">Salvar</button>
+          </div>
+        </form>
+      } @else if (rError()) { <p class="err">{{ rError() }}</p> }
+    </section>
   `,
   styles: `
     .head { margin-bottom: 20px; } .head p { font-size: 14px; margin-top: 4px; }
@@ -115,6 +155,10 @@ MercadoPago__WebhookSecret=assinatura-secreta-do-webhook</pre>
     .p-head:has(> .icon-btn) .grow { flex-basis: 0; }
     .panel + .panel { margin-top: 16px; }
     .point { background: #e8f0fe !important; color: #1a56db !important; }
+    .receipt { background: var(--brand-50) !important; color: var(--brand) !important; }
+    .receipt-form { margin-top: 18px; }
+    .receipt-actions { display: flex; justify-content: flex-end; }
+    @media (max-width: 640px) { .receipt-form { grid-template-columns: 1fr; } }
     .note { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: var(--warn-50); color: var(--warn); font-size: 13px; }
     .api-choice { display: grid; gap: 8px; margin-top: 16px; }
     .api-choice .lbl { font-size: 13px; color: var(--muted); }
@@ -160,9 +204,13 @@ export class SettingsPage implements OnInit {
   protected tError = signal('');
   protected tLoading = signal(false);
   protected tBusy = signal(false);
+  protected r = signal<ReceiptSettings | null>(null);
+  protected rError = signal('');
+  protected rBusy = signal(false);
 
   async ngOnInit() {
     this.loadTerminals();
+    this.api.receiptSettings().then(r => this.r.set(r)).catch(e => this.rError.set(errorMessage(e)));
     try { this.s.set(await this.api.paymentSettings()); }
     catch (e) { this.error.set(errorMessage(e)); }
   }
@@ -183,6 +231,15 @@ export class SettingsPage implements OnInit {
       await this.loadTerminals();
     } catch (e) { this.toast.error(errorMessage(e)); }
     finally { this.tBusy.set(false); }
+  }
+
+  async saveReceipt(rc: ReceiptSettings) {
+    this.rBusy.set(true);
+    try {
+      this.r.set(await this.api.saveReceiptSettings(rc));
+      this.toast.ok('Comprovante salvo');
+    } catch (e) { this.toast.error(errorMessage(e)); }
+    finally { this.rBusy.set(false); }
   }
 
   async setApi(api: PointApi) {

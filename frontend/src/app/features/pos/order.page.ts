@@ -80,8 +80,16 @@ import { Stepper } from '../../shared/ui';
             <button class="btn outline lg" (click)="addItems(o)"><app-icon name="plus" />Adicionar itens</button>
             <a class="btn primary lg" [routerLink]="['/pdv/pagar', o.id]" [class.disabled]="!o.items.length">Cobrar {{ o.remaining | currency }}</a>
           </div>
+          @if (o.items.length) {
+            <a class="btn ghost block print" [routerLink]="['/imprimir/venda', o.id]" [queryParams]="{ auto: 1 }">
+              <app-icon name="receipt" [size]="16" />Imprimir conferência da conta
+            </a>
+          }
           <button class="btn ghost block cancel" (click)="cancel(o)" [disabled]="busy()"><app-icon name="trash" [size]="16" />Cancelar comanda</button>
         } @else {
+          <a class="btn outline lg block print" [routerLink]="['/imprimir/venda', o.id]" [queryParams]="{ auto: 1 }">
+            <app-icon name="receipt" [size]="18" />Imprimir comprovante
+          </a>
           <a class="btn dark lg block" routerLink="/pdv">Nova venda</a>
         }
       }
@@ -142,6 +150,7 @@ import { Stepper } from '../../shared/ui';
     .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
     .actions .disabled { pointer-events: none; opacity: .45; }
     .cancel { margin-top: 8px; color: var(--danger); }
+    .print { margin-top: 10px; }
     .quick { margin-top: 12px; }
   `,
 })

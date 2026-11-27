@@ -73,8 +73,45 @@ public static class AdminEndpoints
 
         // ---------- Maquininha Point ----------
         app.MapGet("/api/settings/pos", async (SettingsService settings, IPointGateway point, CancellationToken ct) =>
-            new PosSettingsDto(await settings.PointTerminalAsync(ct) is not null, point.IsSimulated))
+            new PosSettingsDto(await settings.PointTerminalAsync(ct) is not null, point.IsSimulated,
+                (await settings.ReceiptAsync(ct)).AutoPrintTerminal))
             .RequireAuthorization();
+
+        // Imprime o comprovante (ou a conferência da comanda) na impressora da Point.
+        app.MapPost("/api/orders/{id:int}/print-terminal", async (int id, OrderService orders, SettingsService settings,
+            IPointPrinter printer, CancellationToken ct) =>
+        {
+            var terminal = await settings.PointTerminalAsync(ct)
+                ?? throw new DomainException("Nenhuma maquininha configurada. Escolha uma em Gestão → Configurações.", 409);
+            var order = await orders.LoadAsync(id, ct) ?? throw new DomainException("Venda não encontrada.", 404);
+            if (order.Items.Count == 0) throw new DomainException("A venda não tem itens.");
+            var content = TerminalReceipt.Build(order, await settings.ReceiptAsync(ct), Clock.ToLocal(DateTime.UtcNow), Clock.ToLocal);
+            try
+            {
+                var result = await printer.PrintAsync(terminal, content, $"pdv-print-{order.Id}-{DateTime.UtcNow:HHmmss}", ct);
+                return Results.Ok(new PrintResultDto(result.Id, result.Status, printer.IsSimulated));
+            }
+            catch (MercadoPagoException ex)
+            {
+                var message = ex.Code switch
+                {
+                    "already_queued_order_for_terminal" => "A maquininha está com uma cobrança na tela. Termine ou cancele a cobrança e imprima de novo.",
+                    "forbidden_checking_terminal_owner" => "Esta maquininha não pertence à conta do Mercado Pago configurada.",
+                    _ => $"{ex.Message}. Se a impressão personalizada ainda não foi liberada na sua Point, peça ao suporte do Mercado Pago.",
+                };
+                throw new DomainException($"Não foi possível imprimir na maquininha. {message}", 502);
+            }
+        }).RequireAuthorization();
+
+        // Comprovante não fiscal: qualquer usuário logado lê (para imprimir); só o admin altera.
+        app.MapGet("/api/settings/receipt", (SettingsService settings, CancellationToken ct) => settings.ReceiptAsync(ct))
+            .RequireAuthorization();
+        app.MapPut("/api/settings/receipt", async (ReceiptSettingsDto req, SettingsService settings, CancellationToken ct) =>
+        {
+            if (string.IsNullOrWhiteSpace(req.StoreName)) throw new DomainException("Informe o nome que aparece no comprovante.");
+            await settings.SaveReceiptAsync(req, ct);
+            return Results.Ok(await settings.ReceiptAsync(ct));
+        }).RequireAuthorization("Admin");
 
         var terminals = app.MapGroup("/api/terminals").RequireAuthorization("Admin");
 

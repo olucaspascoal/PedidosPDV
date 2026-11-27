@@ -97,9 +97,13 @@ else
     builder.Services.AddHttpClient<IPixGateway, MercadoPagoPixGateway>(MercadoPagoClient);
 
 if (string.IsNullOrWhiteSpace(mp.EffectivePointToken))
+{
     builder.Services.AddSingleton<IPointGateway, SimulatedPointGateway>();
+    builder.Services.AddSingleton<IPointPrinter, SimulatedPointPrinter>();
+}
 else
 {
+    builder.Services.AddHttpClient<IPointPrinter, MercadoPagoPointPrinter>(MercadoPagoClient);
     // Maquininha: API nova (Orders) e antiga (Payment Intents); o roteador escolhe pela configuração.
     builder.Services.AddHttpClient<MercadoPagoPointGateway>(MercadoPagoClient);
     builder.Services.AddHttpClient<MercadoPagoPointLegacyGateway>(MercadoPagoClient);

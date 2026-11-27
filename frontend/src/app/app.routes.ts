@@ -3,6 +3,9 @@ import { adminGuard, authGuard, guestGuard } from './core/auth';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'pdv' },
+  // Comprovante não fiscal (fora dos menus, para imprimir limpo).
+  { path: 'imprimir/venda/:id', canActivate: [authGuard], title: 'Comprovante',
+    loadComponent: () => import('./features/receipt/receipt.page').then(m => m.ReceiptPage) },
   { path: 'entrar', canActivate: [guestGuard], loadComponent: () => import('./features/login/login.page').then(m => m.LoginPage) },
   {
     path: 'pdv',

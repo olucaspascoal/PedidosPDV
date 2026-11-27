@@ -100,6 +100,12 @@ public record TerminalsDto(bool Simulated, string? SelectedId, List<TerminalDto>
 public record SelectPointApiRequest(string Api);
 public record SelectTerminalRequest(string? TerminalId);
 /// <summary>O que o PDV precisa saber para mostrar a opção de cobrar na maquininha.</summary>
-public record PosSettingsDto(bool TerminalConfigured, bool Simulated);
+/// <summary>Cabeçalho e rodapé do comprovante não fiscal. PaperWidth: 58 ou 80 (mm).</summary>
+/// <param name="AutoPrintTerminal">Imprimir o comprovante na maquininha assim que o pagamento for aprovado.</param>
+public record ReceiptSettingsDto(string StoreName, string? Document, string? Address, string? Phone, string? Footer, int PaperWidth,
+    bool AutoPrintTerminal = false);
+
+public record PosSettingsDto(bool TerminalConfigured, bool Simulated, bool AutoPrintTerminal = false);
+public record PrintResultDto(string Id, string Status, bool Simulated);
 
 public record PaymentSettingsDto(string PixMode, bool NotificationUrlConfigured, bool WebhookSecretConfigured, int PixExpirationMinutes);

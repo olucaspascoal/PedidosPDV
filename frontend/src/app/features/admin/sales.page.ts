@@ -1,5 +1,6 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { METHOD_LABEL, Order, OrderStatus, OrderSummary } from '../../core/models';
 import { localDate } from '../../core/storage';
@@ -9,7 +10,7 @@ import { DateRange, RangeFilter } from './range-filter';
 
 @Component({
   selector: 'app-sales',
-  imports: [CurrencyPipe, DatePipe, Icon, RangeFilter],
+  imports: [CurrencyPipe, DatePipe, RouterLink, Icon, RangeFilter],
   template: `
     <header class="head">
       <div><h1>Vendas</h1><p class="muted">{{ list().length }} vendas · {{ paidTotal() | currency }} pagos</p></div>
@@ -113,6 +114,11 @@ import { DateRange, RangeFilter } from './range-filter';
               </div>
             </div>
           } @else {
+            @if (o.items.length) {
+              <a class="btn outline block cancel" [routerLink]="['/imprimir/venda', o.id]" [queryParams]="{ auto: 1 }">
+                <app-icon name="receipt" [size]="16" />{{ o.status === 'Aberta' ? 'Imprimir conferência' : 'Imprimir comprovante' }}
+              </a>
+            }
             @if (approved(o).length) {
               <button class="btn danger block cancel" (click)="reason.set(''); refunding.set(true)">Estornar venda</button>
             }

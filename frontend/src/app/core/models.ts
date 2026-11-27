@@ -62,7 +62,12 @@ export interface Dashboard {
   recent: OrderSummary[];
 }
 
-export interface PosSettings { terminalConfigured: boolean; simulated: boolean; }
+export interface ReceiptSettings {
+  storeName: string; document: string | null; address: string | null; phone: string | null; footer: string | null; paperWidth: 58 | 80;
+  autoPrintTerminal: boolean;
+}
+export interface PrintResult { id: string; status: string; simulated: boolean; }
+export interface PosSettings { terminalConfigured: boolean; simulated: boolean; autoPrintTerminal: boolean; }
 export interface Terminal { id: string; name: string; operatingMode: string; selected: boolean; }
 export type PointApi = 'orders' | 'intents';
 export interface Terminals { simulated: boolean; selectedId: string | null; terminals: Terminal[]; api: PointApi; }
