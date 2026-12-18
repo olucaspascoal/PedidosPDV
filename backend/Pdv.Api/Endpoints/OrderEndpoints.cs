@@ -15,12 +15,17 @@ public static class OrderEndpoints
     {
         var orders = app.MapGroup("/api/orders").RequireAuthorization();
 
-        orders.MapGet("/", async (OrderStatus? status, DateOnly? from, DateOnly? to, int? take, AppDbContext db, CancellationToken ct) =>
+        orders.MapGet("/", async (OrderStatus? status, DateOnly? from, DateOnly? to, TimeOnly? fromTime, TimeOnly? toTime,
+            int? take, AppDbContext db, CancellationToken ct) =>
         {
             var query = db.Orders.Include(o => o.Items).Include(o => o.Payments).Include(o => o.User).AsSplitQuery().AsQueryable();
             if (status is not null) query = query.Where(o => o.Status == status);
-            if (from is not null) { var f = Clock.StartOfDayUtc(from.Value); query = query.Where(o => o.CreatedAt >= f); }
-            if (to is not null) { var t = Clock.StartOfDayUtc(to.Value.AddDays(1)); query = query.Where(o => o.CreatedAt < t); }
+            if (from is not null || to is not null)
+            {
+                var period = Clock.Period(from ?? to, to ?? from, fromTime, toTime);
+                var (start, end) = (period.StartUtc, period.EndUtc);
+                query = query.Where(o => o.CreatedAt >= start && o.CreatedAt < end);
+            }
             var list = await query.OrderByDescending(o => o.Id).Take(Math.Clamp(take ?? 200, 1, 1000)).ToListAsync(ct);
             return list.Select(OrderSummaryDto.From);
         });

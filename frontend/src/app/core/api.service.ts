@@ -61,7 +61,9 @@ export class ApiService {
   deletePromotion(id: number) { return this.delete(`/promotions/${id}`); }
 
   // Vendas
-  orders(f: { status?: OrderStatus; from?: string; to?: string; take?: number } = {}) { return this.get<OrderSummary[]>('/orders', f); }
+  orders(f: { status?: OrderStatus; from?: string; to?: string; fromTime?: string; toTime?: string; take?: number } = {}) {
+    return this.get<OrderSummary[]>('/orders', f);
+  }
   order(id: number) { return this.get<Order>(`/orders/${id}`); }
   createOrder(label: string | null, items: OrderItemInput[]) { return this.post<Order>('/orders', { label, items }); }
   addItems(id: number, items: OrderItemInput[]) { return this.post<Order>(`/orders/${id}/items`, { items }); }
@@ -91,7 +93,10 @@ export class ApiService {
   setPdvMode(terminalId: string) { return this.post<void>(`/terminals/${encodeURIComponent(terminalId)}/pdv-mode`); }
 
   // Gestão
-  dashboard(from: string, to: string) { return this.get<Dashboard>('/dashboard', { from, to }); }
+  /** Horários "HH:mm" opcionais restringem o período (veja Clock.Period na API). */
+  dashboard(from: string, to: string, fromTime?: string, toTime?: string) {
+    return this.get<Dashboard>('/dashboard', { from, to, fromTime, toTime });
+  }
   users() { return this.get<User[]>('/users'); }
   saveUser(u: { name: string; role: UserRole; active: boolean; pin?: string | null }, id?: number) {
     return id ? this.put<User>(`/users/${id}`, u) : this.post<User>('/users', u);

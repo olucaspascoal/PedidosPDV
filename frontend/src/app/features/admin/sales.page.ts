@@ -181,8 +181,8 @@ export class SalesPage implements OnInit {
     this.loading.set(true);
     this.error.set('');
     try {
-      const { from, to } = this.range();
-      this.list.set(await this.api.orders({ from, to, status: this.status(), take: 1000 }));
+      const { from, to, fromTime, toTime } = this.range();
+      this.list.set(await this.api.orders({ from, to, fromTime, toTime, status: this.status(), take: 1000 }));
     } catch (e) { this.error.set(errorMessage(e)); }
     finally { this.loading.set(false); }
   }

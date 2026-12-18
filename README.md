@@ -25,7 +25,7 @@ Para ver no celular na mesma rede: `npx ng serve --host 0.0.0.0` e abra `http://
 
 | Celular (PDV) `/pdv` | Computador (Gestão) `/gestao` — só admin |
 |---|---|
-| Catálogo com busca, categorias e destaques | Visão geral: faturamento, ticket médio, vendas por hora/dia, formas de pagamento, mais vendidos, estoque baixo |
+| Catálogo com busca, categorias e destaques | Visão geral: faturamento, ticket médio, vendas por hora/dia, formas de pagamento, mais vendidos, estoque baixo — filtro por data **e horário** de início e fim (ex.: turno 18:00 até 03:00 do dia seguinte) |
 | Pedido com observações por item | Vendas: filtro por período e status, detalhes e cancelamento |
 | Cobrar na hora ou abrir comanda | Produtos (preço, estoque, destaque, imagem) |
 | Comandas abertas, adicionar itens, desconto (admin) | Categorias e usuários |

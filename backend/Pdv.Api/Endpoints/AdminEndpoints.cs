@@ -14,14 +14,14 @@ public static class AdminEndpoints
 {
     public static void MapAdmin(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/dashboard", async (DateOnly? from, DateOnly? to, AppDbContext db, CancellationToken ct) =>
+        // fromTime/toTime (HH:mm, opcionais) restringem o período por horário — veja Clock.Period.
+        app.MapGet("/api/dashboard", async (DateOnly? from, DateOnly? to, TimeOnly? fromTime, TimeOnly? toTime,
+            AppDbContext db, CancellationToken ct) =>
         {
-            var today = Clock.Today();
-            var f = from ?? today;
-            var t = to ?? f;
-            if (t < f) (f, t) = (t, f);
-            var fromUtc = Clock.StartOfDayUtc(f);
-            var toUtc = Clock.StartOfDayUtc(t.AddDays(1));
+            var period = Clock.Period(from, to, fromTime, toTime);
+            var (f, t) = (period.FirstDay, period.LastDay);
+            var fromUtc = period.StartUtc;
+            var toUtc = period.EndUtc;
 
             var paid = await db.Orders.Include(o => o.Items).Include(o => o.Payments).Include(o => o.User).AsSplitQuery()
                 .Where(o => o.Status == OrderStatus.Paga && o.ClosedAt >= fromUtc && o.ClosedAt < toUtc)

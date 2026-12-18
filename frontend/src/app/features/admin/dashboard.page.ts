@@ -5,7 +5,7 @@ import { ApiService, errorMessage } from '../../core/api.service';
 import { Dashboard, METHOD_ICON, METHOD_LABEL, SeriesPoint } from '../../core/models';
 import { localDate, money } from '../../core/storage';
 import { Icon } from '../../shared/icon';
-import { DateRange, RangeFilter } from './range-filter';
+import { DateRange, RangeFilter, rangeText } from './range-filter';
 
 @Component({
   selector: 'app-dashboard',
@@ -155,23 +155,30 @@ export class DashboardPage implements OnInit {
   protected methodLabel = METHOD_LABEL;
   protected methodIcon = METHOD_ICON;
 
-  protected rangeLabel = computed(() => {
-    const { from, to } = this.range();
-    const f = (s: string) => s.split('-').reverse().join('/');
-    return from === to ? (from === localDate() ? `Hoje, ${f(from)}` : f(from)) : `${f(from)} a ${f(to)}`;
-  });
+  protected rangeLabel = computed(() => rangeText(this.range()));
 
-  /** Um dia: barras por hora (só o horário de funcionamento). Vários dias: barras por dia. */
+  /**
+   * Um dia (ou um turno que passa da meia-noite): barras por hora. Vários dias: barras por dia.
+   * Com horário escolhido, as horas seguem a ordem do turno (ex.: 18h … 23h, 00h … 03h).
+   */
   protected series = computed(() => {
     const d = this.data();
+    const r = this.range();
     if (!d) return { title: '', points: [] as SeriesPoint[], max: 0, aria: '' };
     let points: SeriesPoint[];
     let title: string;
-    if (d.from === d.to) {
-      const active = d.byHour.map((p, i) => (p.count ? i : -1)).filter(i => i >= 0);
-      const first = active.length ? Math.min(active[0], 16) : 16;
-      const last = active.length ? Math.max(active[active.length - 1], 23) : 23;
-      points = d.byHour.slice(first, last + 1);
+    if (r.from === r.to) {
+      if (r.fromTime || r.toTime) {
+        const startH = Number((r.fromTime || '00:00').slice(0, 2));
+        const endH = Number((r.toTime || '23:59').slice(0, 2));
+        const span = ((endH - startH + 24) % 24) + 1;
+        points = Array.from({ length: span }, (_, i) => d.byHour[(startH + i) % 24]);
+      } else {
+        const active = d.byHour.map((p, i) => (p.count ? i : -1)).filter(i => i >= 0);
+        const first = active.length ? Math.min(active[0], 16) : 16;
+        const last = active.length ? Math.max(active[active.length - 1], 23) : 23;
+        points = d.byHour.slice(first, last + 1);
+      }
       title = 'Vendas por hora';
     } else {
       points = d.byDay;
@@ -189,8 +196,8 @@ export class DashboardPage implements OnInit {
   async load() {
     this.error.set('');
     try {
-      const { from, to } = this.range();
-      this.data.set(await this.api.dashboard(from, to));
+      const { from, to, fromTime, toTime } = this.range();
+      this.data.set(await this.api.dashboard(from, to, fromTime, toTime));
     } catch (e) {
       this.error.set(errorMessage(e));
     }
