@@ -29,6 +29,8 @@ export interface Payment {
   /** Cobrado na maquininha Point integrada. externalStatus: created | at_terminal | action_required | processed... */
   viaTerminal: boolean; externalStatus: string | null; statusDetail: string | null;
   cardBrand: string | null; cardLastDigits: string | null; installments: number | null;
+  /** Conta dividida: de quem é esta parte. */
+  payerLabel: string | null;
 }
 
 export interface Order {

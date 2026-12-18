@@ -106,6 +106,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.StatusDetail).HasMaxLength(60);
             e.Property(x => x.CardBrand).HasMaxLength(30);
             e.Property(x => x.CardLastDigits).HasMaxLength(4);
+            e.Property(x => x.PayerLabel).HasMaxLength(60);
             e.Ignore(x => x.ViaTerminal);
             e.HasIndex(x => x.ExternalId);
             e.HasIndex(x => x.PaidAt);

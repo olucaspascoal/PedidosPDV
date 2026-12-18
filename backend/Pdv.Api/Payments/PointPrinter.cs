@@ -130,7 +130,7 @@ public static class TerminalReceipt
             {
                 PaymentMethod.Credito => "Credito", PaymentMethod.Debito => "Debito",
                 PaymentMethod.Dinheiro => "Dinheiro", _ => "Pix",
-            } + (p.Status == PaymentStatus.Estornado ? " (estornado)" : "");
+            } + (p.PayerLabel is { Length: > 0 } who ? $" - {who}" : "") + (p.Status == PaymentStatus.Estornado ? " (estornado)" : "");
             Cols(name, Money(p.Amount));
             if (p.CardLastDigits is { } last) Line($"  {(p.CardBrand ?? "cartao").ToUpperInvariant()} **** {last}");
             if (p.Method == PaymentMethod.Dinheiro && p.CashReceived is { } received)

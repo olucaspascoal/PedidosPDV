@@ -247,6 +247,10 @@ namespace Pdv.Api.Data.Migrations
                     b.Property<DateTime?>("PaidAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("PayerLabel")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
                     b.Property<string>("QrCode")
                         .HasColumnType("text");
 

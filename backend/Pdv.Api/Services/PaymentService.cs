@@ -32,7 +32,11 @@ public class PaymentService(
             if (amount <= 0 || amount > remaining)
                 throw new DomainException($"O valor deve ficar entre R$ 0,01 e R$ {remaining:N2}.");
 
-            var payment = new Payment { Method = req.Method, Amount = amount, UserId = userId };
+            var payment = new Payment
+            {
+                Method = req.Method, Amount = amount, UserId = userId,
+                PayerLabel = req.PayerLabel?.Trim() is { Length: > 0 } who ? (who.Length > 60 ? who[..60] : who) : null,
+            };
             var viaTerminal = req.UseTerminal && req.Method is PaymentMethod.Credito or PaymentMethod.Debito;
 
             switch (req.Method)

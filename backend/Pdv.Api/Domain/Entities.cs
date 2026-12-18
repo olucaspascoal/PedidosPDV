@@ -118,6 +118,9 @@ public class Payment
     public int? Installments { get; set; }
 
     public bool ViaTerminal => TerminalId is not null;
+
+    /// <summary>Conta dividida: de quem é esta parte (ex.: "Pessoa 2" ou "Ana").</summary>
+    public string? PayerLabel { get; set; }
 }
 
 /// <summary>Configurações do sistema guardadas no banco (ex.: qual maquininha usar).</summary>

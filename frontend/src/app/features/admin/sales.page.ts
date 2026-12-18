@@ -77,7 +77,7 @@ import { DateRange, RangeFilter } from './range-filter';
           <h3 class="sec">Pagamentos</h3>
           @for (p of o.payments; track p.id) {
             <div class="line">
-              <span>{{ methodLabel[p.method] }} <span class="badge" [class]="'badge ' + p.status">{{ p.status }}</span>
+              <span>{{ methodLabel[p.method] }}@if (p.payerLabel) { · {{ p.payerLabel }} } <span class="badge" [class]="'badge ' + p.status">{{ p.status }}</span>
                 <br /><small class="muted">{{ p.createdAt | date: 'dd/MM HH:mm' }}@if (p.change) { · troco {{ p.change | currency }} }@if (p.viaTerminal) { · maquininha@if (p.cardLastDigits) { · {{ p.cardBrand }} •••• {{ p.cardLastDigits }} } }</small></span>
               <span class="num">{{ p.amount | currency }}</span>
             </div>

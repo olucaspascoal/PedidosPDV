@@ -72,7 +72,7 @@ import { Icon } from '../../shared/icon';
             <div class="rule dashed"></div>
             @for (p of payments(); track p.id) {
               <div class="row">
-                <span>{{ methodLabel[p.method] }}{{ p.status === 'Estornado' ? ' (estornado)' : '' }}</span>
+                <span>{{ methodLabel[p.method] }}{{ p.payerLabel ? ' - ' + p.payerLabel : '' }}{{ p.status === 'Estornado' ? ' (estornado)' : '' }}</span>
                 <span>{{ p.amount | currency }}</span>
               </div>
               @if (cardLine(p); as card) { <div class="small indent">{{ card }}</div> }

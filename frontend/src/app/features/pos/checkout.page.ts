@@ -9,21 +9,25 @@ import { money, parseMoney } from '../../core/storage';
 import { ToastService } from '../../core/toast';
 import { Icon } from '../../shared/icon';
 import { QrCodeView } from '../../shared/ui';
+import { SplitPanel } from './split-panel';
+import { SplitPlan, SplitShare, chargeAmount, computeShares, createPlan, planIsValid, splitStore } from '../../core/split';
 
-type Step = 'choose' | 'pix' | 'terminal' | 'done';
+type Step = 'choose' | 'split' | 'pix' | 'terminal' | 'done';
 
 @Component({
   selector: 'app-checkout',
-  imports: [CurrencyPipe, FormsModule, RouterLink, Icon, QrCodeView],
+  imports: [CurrencyPipe, FormsModule, RouterLink, Icon, QrCodeView, SplitPanel],
   template: `
     <div class="page">
       <header class="bar">
         @if (step() === 'pix' || step() === 'terminal') {
           <button class="icon-btn" (click)="leavePending()" aria-label="Voltar"><app-icon name="back" /></button>
+        } @else if (step() === 'split' || (step() === 'choose' && activeShare())) {
+          <button class="icon-btn" (click)="backFromShare()" aria-label="Voltar"><app-icon name="back" /></button>
         } @else if (step() === 'choose') {
           <a class="icon-btn" [routerLink]="['/pdv/comandas', id()]" aria-label="Voltar"><app-icon name="back" /></a>
         } @else { <span class="spacer"></span> }
-        <span>{{ step() === 'done' ? 'Venda concluída' : 'Pagamento' }}</span>
+        <span>{{ step() === 'done' ? 'Venda concluída' : step() === 'split' ? 'Dividir conta' : 'Pagamento' }}</span>
         <span class="spacer"></span>
       </header>
 
@@ -34,11 +38,21 @@ type Step = 'choose' | 'pix' | 'terminal' | 'done';
         @let o = order()!;
 
         @switch (step()) {
+          @case ('split') {
+            <app-split-panel [order]="o" [plan]="plan()!" (planChange)="setPlan($event)" (pay)="payShare($event)" />
+          }
+
           @case ('choose') {
             <section class="due card">
               <span class="muted">Venda #{{ o.id }}{{ o.label ? ' · ' + o.label : '' }}</span>
-              <div class="due-value num">{{ o.remaining | currency }}</div>
-              @if (o.paid > 0) { <span class="paid-note">{{ o.paid | currency }} já pago de {{ o.total | currency }}</span> }
+              @if (activeShare(); as share) {
+                <span class="share-tag">Parte de {{ share.person.name }}</span>
+                <div class="due-value num">{{ amount() | currency }}</div>
+                <span class="paid-note">saldo da venda {{ o.remaining | currency }}</span>
+              } @else {
+                <div class="due-value num">{{ o.remaining | currency }}</div>
+                @if (o.paid > 0) { <span class="paid-note">{{ o.paid | currency }} já pago de {{ o.total | currency }}</span> }
+              }
               <details class="items">
                 <summary>{{ itemCount() === 1 ? '1 item' : itemCount() + ' itens' }}</summary>
                 @for (i of o.items; track i.id) {
@@ -52,6 +66,15 @@ type Step = 'choose' | 'pix' | 'terminal' | 'done';
                 }
               </details>
             </section>
+
+            @if (!activeShare() && o.remaining > 0) {
+              <button class="split-btn" (click)="openSplit()">
+                <app-icon name="users" [size]="18" />
+                <span>{{ plan() ? 'Voltar à divisão da conta' : 'Dividir conta' }}</span>
+                <small class="muted">{{ plan() ? splitSummary() : 'Igualmente ou por consumo' }}</small>
+                <app-icon name="next" [size]="16" />
+              </button>
+            }
 
             <h3 class="section">Forma de pagamento</h3>
             <div class="methods">
@@ -196,7 +219,7 @@ type Step = 'choose' | 'pix' | 'terminal' | 'done';
               }
               <div class="paid-list">
                 @for (pm of approved(); track pm.id) {
-                  <div class="it"><span><app-icon [name]="methodIcon[pm.method]" [size]="16" /> {{ methodLabel[pm.method] }}
+                  <div class="it"><span><app-icon [name]="methodIcon[pm.method]" [size]="16" /> {{ methodLabel[pm.method] }}@if (pm.payerLabel) { <small class="muted">{{ pm.payerLabel }}</small> }
                     @if (pm.cardLastDigits) { <small class="muted">{{ pm.cardBrand }} •••• {{ pm.cardLastDigits }}</small> }</span><span class="num">{{ pm.amount | currency }}</span></div>
                 }
               </div>
@@ -242,6 +265,14 @@ type Step = 'choose' | 'pix' | 'terminal' | 'done';
     .items summary::after { content: ' ▾'; }
     .it { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.18); }
     .section { margin: 22px 0 10px; }
+    .share-tag { font-size: 13px; font-weight: 600; background: rgba(255,255,255,.22); padding: 3px 12px; border-radius: 999px; margin-top: 2px; }
+    .split-btn { margin-top: 12px; width: 100%; display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; column-gap: 12px;
+      align-items: center; text-align: left; padding: 12px 16px; border: 0; border-radius: var(--radius-sm); background: #fff;
+      box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; font: inherit; }
+    .split-btn > app-icon:first-child { grid-row: 1 / 3; color: var(--brand); }
+    .split-btn > span { font-weight: 500; font-size: 14px; }
+    .split-btn > small { grid-column: 2; font-size: 12px; }
+    .split-btn > app-icon:last-child { grid-row: 1 / 3; grid-column: 3; color: var(--muted); }
     .methods { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
     .method { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 4px; border-radius: var(--radius-sm); border: 0;
       background: #fff; box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; font-size: 13px; color: var(--ink-2); }
@@ -327,8 +358,26 @@ export class CheckoutPage {
   protected methodLabel = METHOD_LABEL;
   protected methodIcon = METHOD_ICON;
 
-  /** Sempre o saldo da venda: o valor da cobrança não pode ser editado. */
-  protected amount = computed(() => this.order()?.remaining ?? 0);
+  /** Conta dividida: plano (guardado no aparelho) e a parte que está sendo cobrada. */
+  protected plan = signal<SplitPlan | null>(null);
+  protected activeShareId = signal<string | null>(null);
+  protected shares = computed(() => {
+    const o = this.order(); const p = this.plan();
+    return o && p ? computeShares(o, p) : [];
+  });
+  protected activeShare = computed(() => this.shares().find(s => s.person.id === this.activeShareId()) ?? null);
+  protected splitSummary = computed(() => {
+    const sh = this.shares();
+    return `${sh.filter(s => s.paid).length} de ${sh.length} partes pagas`;
+  });
+
+  /** O saldo da venda, ou o valor da parte que está sendo cobrada; não é editável na cobrança. */
+  protected amount = computed(() => {
+    const o = this.order();
+    if (!o) return 0;
+    const share = this.activeShare();
+    return share ? chargeAmount(o, this.shares(), share) : o.remaining;
+  });
   protected change = computed(() => Math.round((parseMoney(this.receivedText()) - this.amount()) * 100) / 100);
   protected itemCount = computed(() => this.order()?.items.reduce((s, i) => s + i.quantity, 0) ?? 0);
   protected approved = computed(() => this.order()?.payments.filter(p => p.status === 'Aprovado') ?? []);
@@ -354,6 +403,11 @@ export class CheckoutPage {
 
   constructor() {
     effect(() => { this.load(Number(this.id())); });
+    // Guarda o plano de divisão no aparelho a cada mudança.
+    effect(() => {
+      const p = this.plan();
+      if (p) splitStore.save(p);
+    });
     this.api.posSettings().then(s => this.pos.set(s)).catch(() => this.pos.set(null));
     inject(DestroyRef).onDestroy(() => this.stopPolling());
   }
@@ -362,11 +416,25 @@ export class CheckoutPage {
     try {
       const o = await this.api.order(id);
       this.setOrder(o);
-      if (o.status === 'Paga') { this.step.set('done'); return; }
+      if (o.status === 'Paga') { splitStore.clear(id); this.step.set('done'); return; }
+      // Retoma a divisão da conta, se ainda bate com a venda (itens não mudaram).
+      const saved = splitStore.load(id);
+      if (planIsValid(o, saved)) {
+        this.plan.set(saved);
+        this.step.set('split');
+      } else if (saved) {
+        splitStore.clear(id);
+        this.toast.show('A venda mudou desde a divisão da conta. Divida de novo.');
+      }
       if (o.status === 'Cancelada') { this.error.set('Esta venda foi cancelada.'); this.order.set(null); return; }
       // Retoma um Pix ou cobrança na maquininha pendente (ex.: a página foi recarregada).
       const pending = o.payments.find(p => p.status === 'Pendente' && (p.method === 'Pix' || p.viaTerminal));
-      if (pending) this.showPending(pending);
+      if (pending) {
+        // Se o pagamento pendente é de uma parte da divisão, volta a cobrar essa parte.
+        const owner = this.plan()?.people.find(x => x.paymentId === pending.id);
+        if (owner) this.activeShareId.set(owner.id);
+        this.showPending(pending);
+      }
     } catch (e) {
       this.error.set(errorMessage(e));
     }
@@ -378,6 +446,46 @@ export class CheckoutPage {
   }
 
   fmt(v: number) { return v.toFixed(2).replace('.', ','); }
+
+  // ---------- Conta dividida ----------
+  openSplit() {
+    const o = this.order();
+    if (!o) return;
+    if (!this.plan()) this.plan.set(createPlan(o, 'equal', 2));
+    this.activeShareId.set(null);
+    this.step.set('split');
+  }
+
+  setPlan(plan: SplitPlan | null) {
+    const o = this.order();
+    if (!plan) {
+      if (o) splitStore.clear(o.id);
+      this.plan.set(null);
+      this.activeShareId.set(null);
+      this.step.set('choose');
+      return;
+    }
+    this.plan.set(plan);
+  }
+
+  payShare(share: SplitShare) {
+    this.activeShareId.set(share.person.id);
+    this.receivedText.set('');
+    this.step.set('choose');
+  }
+
+  /** Voltar da cobrança de uma parte (ou da divisão) sem pagar. */
+  backFromShare() {
+    if (this.step() === 'split') { this.step.set('choose'); return; }
+    this.activeShareId.set(null);
+    this.step.set(this.plan() ? 'split' : 'choose');
+  }
+
+  private linkPayment(personId: string, paymentId: number) {
+    const p = this.plan();
+    if (!p) return;
+    this.plan.set({ ...p, people: p.people.map(x => (x.id === personId ? { ...x, paymentId } : x)) });
+  }
   abs(v: number) { return Math.abs(v); }
 
   async pay() {
@@ -390,10 +498,13 @@ export class CheckoutPage {
     const amount = this.amount();
     this.busy.set(true);
     try {
+      const share = this.activeShare();
       const res = await this.api.pay(o.id, {
-        method, amount, useTerminal,
+        method, amount, useTerminal, payerLabel: share?.person.name,
         cashReceived: method === 'Dinheiro' ? parseMoney(this.receivedText()) || amount : undefined,
       });
+      // Liga o pagamento à parte da divisão (mesmo pendente: Pix/maquininha confirmam depois).
+      if (share) this.linkPayment(share.person.id, res.payment.id);
       if (res.payment.status === 'Pendente') {
         this.showPending(res.payment);
       } else {
@@ -438,6 +549,9 @@ export class CheckoutPage {
     this.setOrder(o);
     this.catalog.invalidate();
     if (orderStatus === 'Paga' || o.status === 'Paga') {
+      splitStore.clear(o.id);
+      this.plan.set(null);
+      this.activeShareId.set(null);
       this.step.set('done');
       // Impressão automática na maquininha (Configurações → Comprovante), uma vez por venda.
       if (this.pos()?.autoPrintTerminal && this.pos()?.terminalPrintEnabled && this.pos()?.terminalConfigured && !this.autoPrinted) {
@@ -445,9 +559,11 @@ export class CheckoutPage {
         this.printOnTerminal(o.id, true);
       }
     } else {
-      this.toast.ok(`Pagamento registrado. Faltam ${money(o.remaining)}.`);
+      const who = this.activeShare()?.person.name;
+      this.toast.ok(who ? `Parte de ${who} paga. Faltam ${money(o.remaining)}.` : `Pagamento registrado. Faltam ${money(o.remaining)}.`);
       this.pending.set(null);
-      this.step.set('choose');
+      this.activeShareId.set(null);
+      this.step.set(this.plan() ? 'split' : 'choose');
     }
   }
 

@@ -73,7 +73,7 @@ export class ApiService {
   refundOrder(id: number, reason: string | null) { return this.post<Order>(`/orders/${id}/refund`, { reason }); }
 
   // Pagamentos
-  pay(orderId: number, body: { method: PaymentMethod; amount?: number; cashReceived?: number; useTerminal?: boolean }) {
+  pay(orderId: number, body: { method: PaymentMethod; amount?: number; cashReceived?: number; useTerminal?: boolean; payerLabel?: string }) {
     return this.post<PaymentResult>(`/orders/${orderId}/payments`, body);
   }
   payment(id: number) { return this.get<PaymentResult>(`/payments/${id}`); }

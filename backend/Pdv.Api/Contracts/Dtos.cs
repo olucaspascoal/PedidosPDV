@@ -38,14 +38,15 @@ public record OrderItemDto(int Id, int? ProductId, string ProductName, decimal U
 public record PaymentDto(int Id, int OrderId, PaymentMethod Method, PaymentStatus Status, decimal Amount,
     decimal? CashReceived, decimal? Change, string? QrCode, string? QrCodeBase64, string? TicketUrl,
     DateTime? ExpiresAt, DateTime CreatedAt, DateTime? PaidAt, bool Simulated, DateTime? RefundedAt, string? RefundReason,
-    bool ViaTerminal, string? ExternalStatus, string? StatusDetail, string? CardBrand, string? CardLastDigits, int? Installments)
+    bool ViaTerminal, string? ExternalStatus, string? StatusDetail, string? CardBrand, string? CardLastDigits, int? Installments,
+    string? PayerLabel)
 {
     /// <summary>Simulado = criado pelos simuladores de desenvolvimento (ids "SIM..." do Pix e "ORDSIM..." da maquininha).</summary>
     public static PaymentDto From(Payment p) => new(p.Id, p.OrderId, p.Method, p.Status, p.Amount,
         p.CashReceived, p.Change, p.QrCode, p.QrCodeBase64, p.TicketUrl, p.ExpiresAt, p.CreatedAt, p.PaidAt,
         p.ExternalId is { } ext && (ext.StartsWith("SIM", StringComparison.Ordinal) || ext.StartsWith("ORDSIM", StringComparison.Ordinal)),
         p.RefundedAt, p.RefundReason,
-        p.ViaTerminal, p.ExternalStatus, p.StatusDetail, p.CardBrand, p.CardLastDigits, p.Installments);
+        p.ViaTerminal, p.ExternalStatus, p.StatusDetail, p.CardBrand, p.CardLastDigits, p.Installments, p.PayerLabel);
 }
 
 public record OrderPromotionDto(string Description, decimal Amount);
@@ -78,7 +79,9 @@ public record SavePromotionRequest(string? Name, PromotionType Type, int Product
 
 // ---------- Pagamentos ----------
 /// <param name="UseTerminal">Crédito/débito: true envia o valor para a maquininha Point integrada.</param>
-public record CreatePaymentRequest(PaymentMethod Method, decimal? Amount, decimal? CashReceived, string? PayerEmail, bool UseTerminal = false);
+/// <param name="PayerLabel">Conta dividida: nome de quem paga esta parte.</param>
+public record CreatePaymentRequest(PaymentMethod Method, decimal? Amount, decimal? CashReceived, string? PayerEmail, bool UseTerminal = false,
+    string? PayerLabel = null);
 public record PaymentStatusDto(PaymentDto Payment, OrderStatus OrderStatus, decimal OrderRemaining);
 
 // ---------- Dashboard ----------
